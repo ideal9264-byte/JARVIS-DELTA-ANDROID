@@ -92,7 +92,7 @@ public class MainActivity extends Activity {
         top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.3.0", 10, muted);
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.4.0", 10, muted);
         subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
@@ -168,7 +168,7 @@ public class MainActivity extends Activity {
         sendLp.topMargin = dp(8);
         page.addView(send, sendLp);
 
-        Button mic = actionButton("🎙  语音指令", Color.rgb(24, 48, 65));
+        Button mic = actionButton("🎙  打开豆包语音输入", Color.rgb(24, 48, 65));
         mic.setOnClickListener(v -> startVoice());
         LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-1, dp(50));
         micLp.topMargin = dp(8);
@@ -192,7 +192,7 @@ public class MainActivity extends Activity {
         clearLp.topMargin = dp(8);
         page.addView(clearHistory, clearLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  4.3.0  •  VOICE DIAGNOSTICS", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  4.4.0  •  KEYBOARD VOICE INPUT", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -314,7 +314,7 @@ public class MainActivity extends Activity {
             return "声音辅助分析还未接入。后续版本会先评估设备麦克风与系统音频的可用性，只提供合规的声音提示，不读取游戏内存、不注入游戏，也不绕过反作弊。";
         }
         if (q.contains("帮助") || q.contains("怎么用") || q.contains("使用说明")) {
-            return "使用方法：在输入框输入问题后点“发送消息”，或点“语音指令”说中文；点“测试语音播报”检查声音；点“清空本机聊天记录”删除本机保存的对话。你可以问我版本、隐私、功能和游戏辅助边界。";
+            return "使用方法：点“打开豆包语音输入”后，再点豆包键盘上的麦克风说中文；识别文字进入输入框后点“发送消息”。也可以直接输入文字。点“测试语音播报”检查声音。";
         }
         if (q.contains("隐私") || q.contains("记录") || q.contains("上传") || q.contains("安全吗")) {
             return "隐私说明：聊天记录保存在本应用的私有本机存储中，最多保留最近 80 条；本版本没有联网聊天功能，不会把对话自动发送到云端。你可以使用“清空本机聊天记录”删除记录。";
@@ -334,55 +334,18 @@ public class MainActivity extends Activity {
         return "我收到你的问题了。目前我是 JARVIS C 4.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
     }
 
+    // Use the user's selected keyboard IME for dictation (e.g. Doubao Input Method).
+    // Android does not expose a generic API for an app to start a third-party IME's private voice engine.
     private void startVoice() {
-        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO); return;
+        if (messageInput == null) return;
+        messageInput.requestFocus();
+        messageInput.setSelection(messageInput.getText().length());
+        status.setText("已打开输入法。请点击豆包键盘上的麦克风，说完后识别文字会进入输入框，再点发送消息。");
+        transcript.setText("使用当前键盘的语音输入；JARVIS 不再直接启动系统 SpeechRecognizer。");
+        InputMethodManager imm = (InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE);
+        if (imm != null) {
+            imm.showSoftInput(messageInput, InputMethodManager.SHOW_IMPLICIT);
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            status.setText("手机没有可供第三方应用调用的语音识别服务。微信语音可能使用独立服务；请检查系统语音输入服务。");
-            transcript.setText("未检测到系统语音识别服务 · 文字输入仍可用"); return;
-        }
-        try {
-            if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
-            speechRecognizer.setRecognitionListener(new RecognitionListener() {
-                @Override public void onReadyForSpeech(Bundle params) { status.setText("正在聆听，请说中文指令…"); transcript.setText("语音服务已启动 · 请开始说话"); }
-                @Override public void onBeginningOfSpeech() { status.setText("已检测到语音…"); }
-                @Override public void onRmsChanged(float rmsdB) { }
-                @Override public void onBufferReceived(byte[] buffer) { }
-                @Override public void onEndOfSpeech() { status.setText("语音输入结束，正在识别…"); }
-                @Override public void onError(int error) {
-                    String msg;
-                    switch (error) {
-                        case SpeechRecognizer.ERROR_AUDIO: msg = "录音出现问题，请检查麦克风权限。"; break;
-                        case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: msg = "缺少麦克风权限，请允许 JARVIS 使用麦克风。"; break;
-                        case SpeechRecognizer.ERROR_NETWORK: case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: msg = "语音识别网络连接失败，请检查网络和系统语音服务。"; break;
-                        case SpeechRecognizer.ERROR_SERVER_DISCONNECTED: msg = "系统语音识别服务已断开（错误码11）。请用“检查语音识别服务”查看当前服务提供者。"; break;
-                        case SpeechRecognizer.ERROR_NO_MATCH: case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: msg = "没有识别到清晰语音，请再试一次。"; break;
-                        default: msg = "语音识别失败（错误码 " + error + "），文字输入仍可使用。"; break;
-                    }
-                    status.setText(msg); transcript.setText("语音识别未完成");
-                }
-                @Override public void onResults(Bundle results) {
-                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) handleUserMessage(matches.get(0));
-                    else status.setText("没有获得识别文字，请再试一次。");
-                }
-                @Override public void onPartialResults(Bundle partialResults) {
-                    ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (matches != null && !matches.isEmpty()) transcript.setText("正在识别：" + matches.get(0));
-                }
-                @Override public void onEvent(int eventType, Bundle params) { }
-            });
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN");
-            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            status.setText("正在连接系统中文语音识别服务…"); speechRecognizer.startListening(intent);
-        } catch (SecurityException e) { status.setText("无法访问麦克风，请检查 JARVIS 的麦克风权限。"); }
-          catch (IllegalArgumentException | UnsupportedOperationException e) { status.setText("当前系统语音服务不兼容，请检查系统语音输入设置。"); }
     }
 
     private void diagnoseSpeechServices() {
