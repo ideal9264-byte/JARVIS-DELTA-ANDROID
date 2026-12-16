@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.4.0", 10, muted);
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.6.0", 10, muted);
         subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
@@ -178,7 +178,7 @@ public class MainActivity extends Activity {
         sendLp.topMargin = dp(8);
         page.addView(send, sendLp);
 
-        Button mic = actionButton("🎙  打开豆包语音输入", Color.rgb(24, 48, 65));
+        Button mic = actionButton("🎙  使用键盘语音输入", Color.rgb(24, 48, 65));
         mic.setOnClickListener(v -> startVoice());
         LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-1, dp(50));
         micLp.topMargin = dp(8);
@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
         clearLp.topMargin = dp(8);
         page.addView(clearHistory, clearLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  4.5.0  •  VOICE EXPERIENCE UPDATE", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  4.6.0  •  VOICE RELIABILITY UPDATE", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -348,7 +348,7 @@ public class MainActivity extends Activity {
             return lastAssistantReply.isEmpty() ? "目前还没有上一条回复可以重复。" : lastAssistantReply;
         }
         if (q.contains("状态") || q.contains("版本") || q.contains("进度")) {
-            return "当前版本 4.5.0。已支持豆包键盘语音转文字、本地文字对话、普通话语音播报开关、重复上一条回复和本机聊天记录。当前仍是本地规则助手，尚未接入云端大模型。";
+            return "当前版本 4.6.0。已支持豆包键盘语音转文字、本地文字对话、普通话语音播报开关、重复上一条回复和本机聊天记录。当前仍是本地规则助手，尚未接入云端大模型。";
         }
         if (q.contains("价格") || q.contains("物价") || q.contains("值多少")) {
             return "物品价格查询模块尚未连接实时数据源。我不会编造价格；你可以告诉我物品名称和你看到的价格，我可以帮你整理或计算。";
@@ -374,7 +374,7 @@ public class MainActivity extends Activity {
         if (q.contains("你好") || q.equals("嗨") || q.contains("在吗")) {
             return "你好，我在。你可以输入文字或使用语音指令；也可以问我当前版本、隐私设置和已支持的功能。";
         }
-        return "我收到你的问题了。目前我是 JARVIS C 4.5.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
+        return "我收到你的问题了。目前我是 JARVIS C 4.6.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
     }
 
     // Use the user's selected keyboard IME for dictation (e.g. Doubao Input Method).
