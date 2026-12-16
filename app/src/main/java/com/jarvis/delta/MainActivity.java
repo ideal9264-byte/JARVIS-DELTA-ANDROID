@@ -11,8 +11,12 @@ import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
+import android.view.inputmethod.InputMethodManager;
+import android.content.Context;
+import android.text.InputType;
 import android.view.View;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -24,6 +28,9 @@ public class MainActivity extends Activity {
     private static final int REQUEST_AUDIO = 42;
     private TextView status;
     private TextView transcript;
+    private LinearLayout messages;
+    private ScrollView chatScroll;
+    private EditText messageInput;
     private TextToSpeech tts;
     private boolean ttsReady = false;
 
@@ -37,8 +44,9 @@ public class MainActivity extends Activity {
         getWindow().setNavigationBarColor(Color.rgb(5, 12, 20));
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS) {
-                tts.setLanguage(Locale.getDefault());
-                ttsReady = true;
+                int languageResult = tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
+                ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA
+                        && languageResult != TextToSpeech.LANG_NOT_SUPPORTED;
             }
         });
         buildInterface();
@@ -58,12 +66,12 @@ public class MainActivity extends Activity {
         int cyan = Color.rgb(62, 220, 245);
         int muted = Color.rgb(126, 165, 181);
 
-        ScrollView scroll = new ScrollView(this);
+        ScrollView pageScroll = new ScrollView(this);
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
-        page.setPadding(dp(22), dp(26), dp(22), dp(24));
+        page.setPadding(dp(20), dp(24), dp(20), dp(24));
         page.setBackgroundColor(bg);
-        scroll.addView(page);
+        pageScroll.addView(page);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -71,80 +79,114 @@ public class MainActivity extends Activity {
         TextView brand = label("J.A.R.V.I.S. C", 22, Color.WHITE);
         brand.setTypeface(Typeface.DEFAULT_BOLD);
         top.addView(brand, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView live = label("● SYSTEM ONLINE", 11, cyan);
-        top.addView(live);
+        top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("TACTICAL INTELLIGENCE  /  ANDROID", 10, muted);
-        subtitle.setPadding(0, dp(7), 0, dp(22));
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 0.2.0", 10, muted);
+        subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
-        TextView core = label("◉", 100, cyan);
+        TextView core = label("◉", 82, cyan);
         core.setGravity(Gravity.CENTER);
-        core.setPadding(0, dp(18), 0, dp(8));
+        core.setPadding(0, dp(8), 0, dp(4));
         page.addView(core);
         TextView assistant = label("READY WHEN YOU ARE", 13, cyan);
         assistant.setGravity(Gravity.CENTER);
         assistant.setTypeface(Typeface.DEFAULT_BOLD);
         page.addView(assistant);
 
-        TextView line = label("────────────────────────────", 12, Color.rgb(27, 86, 105));
-        line.setGravity(Gravity.CENTER);
-        line.setPadding(0, dp(22), 0, dp(12));
-        page.addView(line);
-
         TextView section = label("MISSION CONTROL", 12, cyan);
         section.setTypeface(Typeface.DEFAULT_BOLD);
+        section.setPadding(0, dp(22), 0, dp(10));
         page.addView(section);
 
         LinearLayout grid = new LinearLayout(this);
         grid.setOrientation(LinearLayout.VERTICAL);
-        grid.setPadding(0, dp(12), 0, dp(18));
-        grid.addView(infoCard("01  SYSTEM STATUS", "All local modules operational", muted));
-        grid.addView(infoCard("02  TACTICAL MODE", "Awaiting mission input", muted));
-        grid.addView(infoCard("03  NETWORK LINK", "Cloud AI connection not configured", muted));
+        grid.addView(infoCard("01  SYSTEM", "本地语音与对话模块已启动", muted));
+        grid.addView(infoCard("02  AI LINK", "云端 AI 尚未配置；当前使用本地指令助手", muted));
+        grid.addView(infoCard("03  GAME SUPPORT", "公平辅助模式：仅处理用户主动提供的信息", muted));
         page.addView(grid);
 
-        status = label("待命中。点击下方麦克风，说出你的指令。", 14, Color.WHITE);
-        status.setPadding(dp(14), dp(14), dp(14), dp(14));
+        status = label("系统待命。你可以输入文字，或点击语音指令。", 13, Color.WHITE);
+        status.setPadding(dp(13), dp(12), dp(13), dp(12));
         status.setBackgroundColor(Color.rgb(12, 28, 40));
-        page.addView(status);
+        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(-1, -2);
+        statusLp.topMargin = dp(8);
+        page.addView(status, statusLp);
 
-        transcript = label("语音识别内容会显示在这里。", 12, muted);
-        transcript.setPadding(dp(4), dp(12), dp(4), dp(16));
+        TextView chatTitle = label("ASSISTANT CONVERSATION", 11, cyan);
+        chatTitle.setTypeface(Typeface.DEFAULT_BOLD);
+        chatTitle.setPadding(0, dp(20), 0, dp(8));
+        page.addView(chatTitle);
+
+        chatScroll = new ScrollView(this);
+        chatScroll.setFillViewport(false);
+        chatScroll.setBackgroundColor(Color.rgb(8, 19, 29));
+        messages = new LinearLayout(this);
+        messages.setOrientation(LinearLayout.VERTICAL);
+        messages.setPadding(dp(12), dp(10), dp(12), dp(10));
+        chatScroll.addView(messages);
+        LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, dp(220));
+        page.addView(chatScroll, chatLp);
+        addMessage("JARVIS", "你好，我已就绪。可以问我系统状态、功能说明，或输入你在游戏中遇到的情况。", false);
+
+        transcript = label("语音识别结果会显示在对话中。", 11, muted);
+        transcript.setPadding(0, dp(8), 0, dp(6));
         page.addView(transcript);
 
-        Button mic = actionButton("🎙  语音指令", cyan);
+        messageInput = new EditText(this);
+        messageInput.setSingleLine(false);
+        messageInput.setMinLines(1);
+        messageInput.setMaxLines(3);
+        messageInput.setTextSize(14);
+        messageInput.setTextColor(Color.WHITE);
+        messageInput.setHintTextColor(muted);
+        messageInput.setHint("输入消息，例如：你能做什么？");
+        messageInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        messageInput.setPadding(dp(12), dp(10), dp(12), dp(10));
+        messageInput.setBackgroundColor(Color.rgb(15, 34, 47));
+        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(-1, -2);
+        inputLp.topMargin = dp(10);
+        page.addView(messageInput, inputLp);
+
+        Button send = actionButton("发送消息", cyan);
+        send.setOnClickListener(v -> sendTypedMessage());
+        LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(-1, dp(50));
+        sendLp.topMargin = dp(8);
+        page.addView(send, sendLp);
+
+        Button mic = actionButton("🎙  语音指令", Color.rgb(24, 48, 65));
         mic.setOnClickListener(v -> startVoice());
-        page.addView(mic);
+        LinearLayout.LayoutParams micLp = new LinearLayout.LayoutParams(-1, dp(50));
+        micLp.topMargin = dp(8);
+        page.addView(mic, micLp);
 
-        Button speak = actionButton("测试语音播报", Color.rgb(24, 48, 65));
-        speak.setOnClickListener(v -> say("JARVIS 系统在线，等待你的指令。"));
-        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, dp(52));
-        bp.topMargin = dp(10);
-        page.addView(speak, bp);
+        Button speak = actionButton("测试语音播报", Color.rgb(18, 39, 52));
+        speak.setOnClickListener(v -> say("JARVIS 系统在线，语音播报正常。"));
+        LinearLayout.LayoutParams speakLp = new LinearLayout.LayoutParams(-1, dp(50));
+        speakLp.topMargin = dp(8);
+        page.addView(speak, speakLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  BUILD 0.1.0  •  LOCAL VOICE PROTOTYPE", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  0.2.0  •  LOCAL CHAT + VOICE", 9, muted);
         foot.setGravity(Gravity.CENTER);
-        foot.setPadding(0, dp(24), 0, 0);
+        foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
-
-        setContentView(scroll);
+        setContentView(pageScroll);
     }
 
     private View infoCard(String title, String value, int muted) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setPadding(dp(13), dp(10), dp(13), dp(10));
         card.setBackgroundColor(Color.rgb(10, 24, 35));
-        TextView t = label(title, 11, Color.rgb(62, 220, 245));
+        TextView t = label(title, 10, Color.rgb(62, 220, 245));
         t.setTypeface(Typeface.DEFAULT_BOLD);
         TextView d = label(value, 12, muted);
-        d.setPadding(0, dp(5), 0, 0);
+        d.setPadding(0, dp(4), 0, 0);
         card.addView(t);
         card.addView(d);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = dp(8);
+        lp.bottomMargin = dp(7);
         card.setLayoutParams(lp);
         return card;
     }
@@ -156,8 +198,60 @@ public class MainActivity extends Activity {
         b.setTextSize(14);
         b.setAllCaps(false);
         b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(color));
-        b.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(54)));
+        b.setLayoutParams(new LinearLayout.LayoutParams(-1, dp(52)));
         return b;
+    }
+
+    private void addMessage(String speaker, String text, boolean user) {
+        TextView bubble = label(speaker + "  ·  " + text, 13,
+                user ? Color.WHITE : Color.rgb(190, 225, 235));
+        bubble.setPadding(dp(10), dp(9), dp(10), dp(9));
+        bubble.setBackgroundColor(user ? Color.rgb(18, 54, 70) : Color.rgb(13, 34, 46));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = dp(7);
+        messages.addView(bubble, lp);
+        if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    private void sendTypedMessage() {
+        String text = messageInput.getText().toString().trim();
+        if (text.isEmpty()) return;
+        messageInput.setText("");
+        ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE))
+                .hideSoftInputFromWindow(messageInput.getWindowToken(), 0);
+        handleUserMessage(text);
+    }
+
+    private void handleUserMessage(String words) {
+        transcript.setText("最近输入：" + words);
+        addMessage("你", words, true);
+        String answer = localReply(words);
+        addMessage("JARVIS", answer, false);
+        status.setText("已处理请求 · 本地助手模式");
+        say(answer);
+    }
+
+    private String localReply(String input) {
+        String q = input.toLowerCase(Locale.ROOT);
+        if (q.contains("你是谁") || q.contains("介绍") || q.contains("你能做什么") || q.contains("功能")) {
+            return "我是 JARVIS C 手机版助手。目前已支持中文文字对话、系统语音识别和语音播报。云端大模型、实时价格数据和游戏声音分析仍在开发中。";
+        }
+        if (q.contains("状态") || q.contains("版本") || q.contains("进度")) {
+            return "当前版本 0.2.0。本地聊天界面、文字输入、语音输入和语音播报已整合。下一步是安全的云端 AI 接口与可选游戏音频分析。";
+        }
+        if (q.contains("价格") || q.contains("物价") || q.contains("值多少")) {
+            return "物品价格查询模块尚未连接实时数据源。我不会编造价格；你可以告诉我物品名称和你看到的价格，我可以帮你整理或计算。";
+        }
+        if (q.contains("脚步") || q.contains("枪声") || q.contains("声音") || q.contains("方向")) {
+            return "声音辅助分析还未接入。后续版本会先评估设备麦克风与系统音频的可用性，只提供合规的声音提示，不读取游戏内存、不注入游戏，也不绕过反作弊。";
+        }
+        if (q.contains("帮助") || q.contains("怎么用")) {
+            return "直接在输入框提问，或点语音指令说中文。你也可以问我版本状态、当前功能和后续模块。当前回答由本地规则生成，还不是云端大模型。";
+        }
+        if (q.contains("你好") || q.equals("嗨") || q.contains("在吗")) {
+            return "我在。请下达指令，或告诉我你现在需要什么帮助。";
+        }
+        return "收到你的信息：" + input + "。我目前运行在本地基础助手模式，尚未接入云端大模型，因此不能假装已经理解所有复杂问题。云端 AI 接口将在后续版本加入。";
     }
 
     private void startVoice() {
@@ -186,18 +280,15 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_SPEECH && resultCode == RESULT_OK && data != null) {
             ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (results != null && !results.isEmpty()) {
-                String words = results.get(0);
-                transcript.setText("识别结果：" + words);
-                status.setText("已收到指令，当前版本为本地语音原型，尚未连接云端 AI。");
-                say("收到。" + words);
-            }
+            if (results != null && !results.isEmpty()) handleUserMessage(results.get(0));
         }
     }
 
     private void say(String words) {
-        status.setText(words);
-        if (ttsReady) tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, "jarvis-utterance");
+        if (status != null) status.setText(words);
+        if (ttsReady && tts != null) {
+            tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, "jarvis-utterance");
+        }
     }
 
     @Override protected void onDestroy() {
