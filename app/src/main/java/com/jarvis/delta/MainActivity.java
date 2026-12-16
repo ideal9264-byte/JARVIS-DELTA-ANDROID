@@ -10,6 +10,7 @@ import android.graphics.Typeface;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.speech.RecognitionService;
 import android.speech.RecognitionListener;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
@@ -91,7 +92,7 @@ public class MainActivity extends Activity {
         top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.1.0", 10, muted);
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.3.0", 10, muted);
         subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
@@ -173,6 +174,12 @@ public class MainActivity extends Activity {
         micLp.topMargin = dp(8);
         page.addView(mic, micLp);
 
+        Button diagnose = actionButton("检查语音识别服务", Color.rgb(18, 39, 52));
+        diagnose.setOnClickListener(v -> diagnoseSpeechServices());
+        LinearLayout.LayoutParams diagnoseLp = new LinearLayout.LayoutParams(-1, dp(50));
+        diagnoseLp.topMargin = dp(8);
+        page.addView(diagnose, diagnoseLp);
+
         Button speak = actionButton("测试语音播报", Color.rgb(18, 39, 52));
         speak.setOnClickListener(v -> say("JARVIS 系统在线，语音播报正常。"));
         LinearLayout.LayoutParams speakLp = new LinearLayout.LayoutParams(-1, dp(50));
@@ -185,7 +192,7 @@ public class MainActivity extends Activity {
         clearLp.topMargin = dp(8);
         page.addView(clearHistory, clearLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  4.1.0  •  VOICE COMPATIBILITY", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  4.3.0  •  VOICE DIAGNOSTICS", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -349,7 +356,8 @@ public class MainActivity extends Activity {
                     switch (error) {
                         case SpeechRecognizer.ERROR_AUDIO: msg = "录音出现问题，请检查麦克风权限。"; break;
                         case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: msg = "缺少麦克风权限，请允许 JARVIS 使用麦克风。"; break;
-                        case SpeechRecognizer.ERROR_NETWORK: case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: msg = "语音识别服务连接失败，请检查网络或系统语音服务。"; break;
+                        case SpeechRecognizer.ERROR_NETWORK: case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: msg = "语音识别网络连接失败，请检查网络和系统语音服务。"; break;
+                        case SpeechRecognizer.ERROR_SERVER_DISCONNECTED: msg = "系统语音识别服务已断开（错误码11）。请用“检查语音识别服务”查看当前服务提供者。"; break;
                         case SpeechRecognizer.ERROR_NO_MATCH: case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: msg = "没有识别到清晰语音，请再试一次。"; break;
                         default: msg = "语音识别失败（错误码 " + error + "），文字输入仍可使用。"; break;
                     }
@@ -376,6 +384,32 @@ public class MainActivity extends Activity {
         } catch (SecurityException e) { status.setText("无法访问麦克风，请检查 JARVIS 的麦克风权限。"); }
           catch (IllegalArgumentException | UnsupportedOperationException e) { status.setText("当前系统语音服务不兼容，请检查系统语音输入设置。"); }
     }
+
+    private void diagnoseSpeechServices() {
+        try {
+            Intent serviceIntent = new Intent(RecognitionService.SERVICE_INTERFACE);
+            java.util.List<android.content.pm.ResolveInfo> services =
+                    getPackageManager().queryIntentServices(serviceIntent, PackageManager.MATCH_ALL);
+            if (services == null || services.isEmpty()) {
+                status.setText("未发现可供第三方应用调用的 RecognitionService。");
+                transcript.setText("蓝心小微可独立工作，但系统未向 JARVIS 暴露语音识别服务。");
+                return;
+            }
+            StringBuilder details = new StringBuilder("检测到语音识别服务：");
+            for (android.content.pm.ResolveInfo item : services) {
+                if (item.serviceInfo != null) {
+                    details.append("\\n• ").append(item.serviceInfo.packageName)
+                            .append(" / ").append(item.serviceInfo.name);
+                }
+            }
+            status.setText("语音服务检查完成，共 " + services.size() + " 项。");
+            transcript.setText(details.toString());
+        } catch (Exception e) {
+            status.setText("无法读取系统语音服务列表。");
+            transcript.setText("诊断失败：" + e.getClass().getSimpleName());
+        }
+    }
+
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startVoice();
