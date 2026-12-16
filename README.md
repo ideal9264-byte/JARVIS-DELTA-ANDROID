@@ -1,4 +1,4 @@
-# J.A.R.V.I.S. C — Android 4.1.0
+# J.A.R.V.I.S. C — Android 4.2.0
 
 A native Android local assistant. Version 4.1 improves the local Chinese command-and-response experience and makes supported features and privacy boundaries clearer.
 
