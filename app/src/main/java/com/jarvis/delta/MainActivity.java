@@ -9,6 +9,8 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
 import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognitionListener;
 import android.speech.tts.TextToSpeech;
 import android.view.Gravity;
 import android.view.inputmethod.InputMethodManager;
@@ -34,6 +36,7 @@ public class MainActivity extends Activity {
     private ScrollView chatScroll;
     private EditText messageInput;
     private TextToSpeech tts;
+    private SpeechRecognizer speechRecognizer;
     private boolean ttsReady = false;
     private boolean restoringHistory = false;
     private static final String PREFS_NAME = "jarvis_local_data";
@@ -326,29 +329,53 @@ public class MainActivity extends Activity {
 
     private void startVoice() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
-            return;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO); return;
         }
-        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
-        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN");
-        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "请说出你的指令");
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            status.setText("手机没有可供第三方应用调用的语音识别服务。微信语音可能使用独立服务；请检查系统语音输入服务。");
+            transcript.setText("未检测到系统语音识别服务 · 文字输入仍可用"); return;
+        }
         try {
-            // Android 11+ package visibility: this action is declared in manifest <queries>.
-            if (getPackageManager().queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
-                status.setText("系统没有可启动的语音识别应用。请启用或安装手机的语音输入/语音助手服务；文字输入仍可正常使用。");
-                transcript.setText("语音服务未检测到 · 可继续使用文字输入");
-                return;
-            }
-            status.setText("正在启动中文语音识别…");
-            startActivityForResult(intent, REQUEST_SPEECH);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            status.setText("语音识别应用无法启动。请检查系统语音服务是否可用；文字输入不受影响。");
-            transcript.setText("语音启动失败 · 可继续使用文字输入");
-        }
+            if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
+            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { status.setText("正在聆听，请说中文指令…"); transcript.setText("语音服务已启动 · 请开始说话"); }
+                @Override public void onBeginningOfSpeech() { status.setText("已检测到语音…"); }
+                @Override public void onRmsChanged(float rmsdB) { }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { status.setText("语音输入结束，正在识别…"); }
+                @Override public void onError(int error) {
+                    String msg;
+                    switch (error) {
+                        case SpeechRecognizer.ERROR_AUDIO: msg = "录音出现问题，请检查麦克风权限。"; break;
+                        case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS: msg = "缺少麦克风权限，请允许 JARVIS 使用麦克风。"; break;
+                        case SpeechRecognizer.ERROR_NETWORK: case SpeechRecognizer.ERROR_NETWORK_TIMEOUT: msg = "语音识别服务连接失败，请检查网络或系统语音服务。"; break;
+                        case SpeechRecognizer.ERROR_NO_MATCH: case SpeechRecognizer.ERROR_SPEECH_TIMEOUT: msg = "没有识别到清晰语音，请再试一次。"; break;
+                        default: msg = "语音识别失败（错误码 " + error + "），文字输入仍可使用。"; break;
+                    }
+                    status.setText(msg); transcript.setText("语音识别未完成");
+                }
+                @Override public void onResults(Bundle results) {
+                    ArrayList<String> matches = results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) handleUserMessage(matches.get(0));
+                    else status.setText("没有获得识别文字，请再试一次。");
+                }
+                @Override public void onPartialResults(Bundle partialResults) {
+                    ArrayList<String> matches = partialResults.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty()) transcript.setText("正在识别：" + matches.get(0));
+                }
+                @Override public void onEvent(int eventType, Bundle params) { }
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN");
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            status.setText("正在连接系统中文语音识别服务…"); speechRecognizer.startListening(intent);
+        } catch (SecurityException e) { status.setText("无法访问麦克风，请检查 JARVIS 的麦克风权限。"); }
+          catch (IllegalArgumentException | UnsupportedOperationException e) { status.setText("当前系统语音服务不兼容，请检查系统语音输入设置。"); }
     }
-
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == REQUEST_AUDIO && results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) startVoice();
@@ -377,6 +404,7 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (speechRecognizer != null) { speechRecognizer.cancel(); speechRecognizer.destroy(); speechRecognizer = null; }
         if (tts != null) { tts.stop(); tts.shutdown(); }
         super.onDestroy();
     }
