@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
         top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 3.0.0", 10, muted);
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.0.0", 10, muted);
         subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
         clearLp.topMargin = dp(8);
         page.addView(clearHistory, clearLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  3.0.0  •  LOCAL HISTORY + VOICE", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  4.0.0  •  LOCAL HISTORY + VOICE", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -295,7 +295,7 @@ public class MainActivity extends Activity {
             return "我是 JARVIS C 手机版助手。目前已支持中文文字对话、系统语音识别和语音播报。云端大模型、实时价格数据和游戏声音分析仍在开发中。";
         }
         if (q.contains("状态") || q.contains("版本") || q.contains("进度")) {
-            return "当前版本 0.2.0。本地聊天界面、文字输入、语音输入和语音播报已整合。下一步是安全的云端 AI 接口与可选游戏音频分析。";
+            return "当前版本 4.0.0。本地文字聊天、中文语音输入、语音播报和本机聊天记录已整合。本版本继续采用本地规则助手，不需要云端账号，也不会自动上传聊天内容。";
         }
         if (q.contains("价格") || q.contains("物价") || q.contains("值多少")) {
             return "物品价格查询模块尚未连接实时数据源。我不会编造价格；你可以告诉我物品名称和你看到的价格，我可以帮你整理或计算。";
@@ -303,13 +303,25 @@ public class MainActivity extends Activity {
         if (q.contains("脚步") || q.contains("枪声") || q.contains("声音") || q.contains("方向")) {
             return "声音辅助分析还未接入。后续版本会先评估设备麦克风与系统音频的可用性，只提供合规的声音提示，不读取游戏内存、不注入游戏，也不绕过反作弊。";
         }
-        if (q.contains("帮助") || q.contains("怎么用")) {
-            return "直接在输入框提问，或点语音指令说中文。你也可以问我版本状态、当前功能和后续模块。当前回答由本地规则生成，还不是云端大模型。";
+        if (q.contains("帮助") || q.contains("怎么用") || q.contains("使用说明")) {
+            return "使用方法：在输入框输入问题后点“发送消息”，或点“语音指令”说中文；点“测试语音播报”检查声音；点“清空本机聊天记录”删除本机保存的对话。你可以问我版本、隐私、功能和游戏辅助边界。";
+        }
+        if (q.contains("隐私") || q.contains("记录") || q.contains("上传") || q.contains("安全吗")) {
+            return "隐私说明：聊天记录保存在本应用的私有本机存储中，最多保留最近 80 条；本版本没有联网聊天功能，不会把对话自动发送到云端。你可以使用“清空本机聊天记录”删除记录。";
+        }
+        if (q.contains("能不能联网") || q.contains("云端") || q.contains("大模型")) {
+            return "当前 4.0 采用本地规则助手，不连接云端大模型，也不需要 API 密钥或付费服务。复杂问题的理解能力有限，我会明确说明能力边界，不会假装联网或编造实时信息。";
+        }
+        if (q.contains("游戏") || q.contains("三角洲") || q.contains("反作弊")) {
+            return "游戏辅助坚持公平与安全：只处理你主动提供、且系统允许访问的信息；不读取游戏内存、不注入游戏、不自动操作，也不绕过反作弊。实时游戏音频分析目前尚未接入。";
+        }
+        if (q.contains("谢谢") || q.contains("感谢")) {
+            return "不客气。JARVIS 本地助手随时待命。";
         }
         if (q.contains("你好") || q.equals("嗨") || q.contains("在吗")) {
-            return "我在。请下达指令，或告诉我你现在需要什么帮助。";
+            return "你好，我在。你可以输入文字或使用语音指令；也可以问我当前版本、隐私设置和已支持的功能。";
         }
-        return "收到你的信息：" + input + "。我目前运行在本地基础助手模式，尚未接入云端大模型，因此不能假装已经理解所有复杂问题。云端 AI 接口将在后续版本加入。";
+        return "我收到你的问题了。目前我是 JARVIS C 4.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
     }
 
     private void startVoice() {
