@@ -22,6 +22,8 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
 
 public class MainActivity extends Activity {
     private static final int REQUEST_SPEECH = 41;
@@ -33,6 +35,10 @@ public class MainActivity extends Activity {
     private EditText messageInput;
     private TextToSpeech tts;
     private boolean ttsReady = false;
+    private boolean restoringHistory = false;
+    private static final String PREFS_NAME = "jarvis_local_data";
+    private static final String HISTORY_KEY = "chat_history_v1";
+    private static final int MAX_HISTORY = 80;
 
     private int dp(float value) {
         return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
@@ -82,7 +88,7 @@ public class MainActivity extends Activity {
         top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 0.2.0", 10, muted);
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 3.0.0", 10, muted);
         subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
@@ -128,7 +134,10 @@ public class MainActivity extends Activity {
         chatScroll.addView(messages);
         LinearLayout.LayoutParams chatLp = new LinearLayout.LayoutParams(-1, dp(220));
         page.addView(chatScroll, chatLp);
-        addMessage("JARVIS", "你好，我已就绪。可以问我系统状态、功能说明，或输入你在游戏中遇到的情况。", false);
+        restoreHistory();
+        if (messages.getChildCount() == 0) {
+            addMessage("JARVIS", "你好，我已就绪。3.0 已支持本地聊天记录保存。记录仅保存在本机，你可以随时清空。", false);
+        }
 
         transcript = label("语音识别结果会显示在对话中。", 11, muted);
         transcript.setPadding(0, dp(8), 0, dp(6));
@@ -167,7 +176,13 @@ public class MainActivity extends Activity {
         speakLp.topMargin = dp(8);
         page.addView(speak, speakLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  0.2.0  •  LOCAL CHAT + VOICE", 9, muted);
+        Button clearHistory = actionButton("清空本机聊天记录", Color.rgb(55, 38, 42));
+        clearHistory.setOnClickListener(v -> clearLocalHistory());
+        LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(-1, dp(50));
+        clearLp.topMargin = dp(8);
+        page.addView(clearHistory, clearLp);
+
+        TextView foot = label("J.A.R.V.I.S. C  •  3.0.0  •  LOCAL HISTORY + VOICE", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -210,7 +225,50 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = dp(7);
         messages.addView(bubble, lp);
+        if (!restoringHistory) persistHistory();
         if (chatScroll != null) chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+    }
+
+    // Conversation history stays on this device in app-private SharedPreferences.
+    private void persistHistory() {
+        if (messages == null) return;
+        JSONArray history = new JSONArray();
+        int start = Math.max(0, messages.getChildCount() - MAX_HISTORY);
+        for (int i = start; i < messages.getChildCount(); i++) {
+            View child = messages.getChildAt(i);
+            if (child instanceof TextView) history.put(((TextView) child).getText().toString());
+        }
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putString(HISTORY_KEY, history.toString()).apply();
+    }
+
+    private void restoreHistory() {
+        String raw = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(HISTORY_KEY, "[]");
+        try {
+            JSONArray history = new JSONArray(raw);
+            restoringHistory = true;
+            int start = Math.max(0, history.length() - MAX_HISTORY);
+            for (int i = start; i < history.length(); i++) {
+                String item = history.optString(i, "");
+                int split = item.indexOf("  ·  ");
+                if (split > 0) {
+                    String speaker = item.substring(0, split);
+                    String body = item.substring(split + 5);
+                    addMessage(speaker, body, "你".equals(speaker));
+                }
+            }
+        } catch (JSONException ignored) {
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().remove(HISTORY_KEY).apply();
+        } finally {
+            restoringHistory = false;
+        }
+    }
+
+    private void clearLocalHistory() {
+        if (messages != null) messages.removeAllViews();
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().remove(HISTORY_KEY).apply();
+        addMessage("JARVIS", "本机聊天记录已清空。新的对话不会包含之前的记录。", false);
+        if (status != null) status.setText("本机聊天记录已清空。");
     }
 
     private void sendTypedMessage() {
