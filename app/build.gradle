@@ -11,8 +11,11 @@ android {
         applicationId 'com.jarvis.delta'
         minSdk 26
         targetSdk 35
-        versionCode 9
-        versionName '4.5.0'
+        versionCode 10
+        versionName '4.6.0'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
     }
 
     compileOptions {
@@ -23,17 +26,9 @@ android {
     kotlinOptions {
         jvmTarget = '17'
     }
-
-    // The first target device is a modern arm64 Android phone.
-    // Keep the initial wake-word test APK lean; add other ABIs after validation.
-    defaultConfig {
-        ndk {
-            abiFilters 'arm64-v8a'
-        }
-    }
 }
 
 dependencies {
-    // Official sherpa-onnx Android/JVM runtime; used for local keyword spotting.
+    // Official sherpa-onnx runtime foundation for on-device keyword spotting.
     implementation 'com.github.k2-fsa:sherpa-onnx:v2.0.1'
 }
