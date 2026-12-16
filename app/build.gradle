@@ -1,5 +1,6 @@
 plugins {
     id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
 }
 
 android {
@@ -10,12 +11,28 @@ android {
         applicationId 'com.jarvis.delta'
         minSdk 26
         targetSdk 35
-        versionCode 9
-        versionName '4.5.0'
+        versionCode 10
+        versionName '4.6.0'
+        ndk {
+            abiFilters 'arm64-v8a'
+        }
     }
 
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = '17'
+    }
+}
+
+dependencies {
+    // Official sherpa-onnx runtime foundation for on-device keyword spotting.
+    implementation('com.github.k2-fsa:sherpa-onnx:v2.0.1') {
+        // The Android AAR already contains the Kotlin/JVM API classes.
+        // Exclude the transitive JVM JAR to avoid duplicate classes.
+        exclude group: 'com.github.k2-fsa', module: 'sherpa-onnx-jvm'
     }
 }
