@@ -30,5 +30,9 @@ android {
 
 dependencies {
     // Official sherpa-onnx runtime foundation for on-device keyword spotting.
-    implementation 'com.github.k2-fsa:sherpa-onnx:v2.0.1'
+    implementation('com.github.k2-fsa:sherpa-onnx:v2.0.1') {
+        // The Android AAR already contains the Kotlin/JVM API classes.
+        // Exclude the transitive JVM JAR to avoid duplicate classes.
+        exclude group: 'com.github.k2-fsa', module: 'sherpa-onnx-jvm'
+    }
 }
