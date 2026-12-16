@@ -88,7 +88,7 @@ public class MainActivity extends Activity {
         top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.0.0", 10, muted);
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.1.0", 10, muted);
         subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
@@ -182,7 +182,7 @@ public class MainActivity extends Activity {
         clearLp.topMargin = dp(8);
         page.addView(clearHistory, clearLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  4.0.0  •  LOCAL HISTORY + VOICE", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  4.1.0  •  VOICE COMPATIBILITY", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -295,7 +295,7 @@ public class MainActivity extends Activity {
             return "我是 JARVIS C 手机版助手。目前已支持中文文字对话、系统语音识别和语音播报。云端大模型、实时价格数据和游戏声音分析仍在开发中。";
         }
         if (q.contains("状态") || q.contains("版本") || q.contains("进度")) {
-            return "当前版本 4.0.0。本地文字聊天、中文语音输入、语音播报和本机聊天记录已整合。本版本继续采用本地规则助手，不需要云端账号，也不会自动上传聊天内容。";
+            return "当前版本 4.1.0。本地文字聊天、中文语音输入、语音播报和本机聊天记录已整合。本版本继续采用本地规则助手，不需要云端账号，也不会自动上传聊天内容。";
         }
         if (q.contains("价格") || q.contains("物价") || q.contains("值多少")) {
             return "物品价格查询模块尚未连接实时数据源。我不会编造价格；你可以告诉我物品名称和你看到的价格，我可以帮你整理或计算。";
@@ -329,14 +329,23 @@ public class MainActivity extends Activity {
             requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, REQUEST_AUDIO);
             return;
         }
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "zh-CN");
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "请说出你的指令");
         try {
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "zh-CN");
-            intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "请说出你的指令");
+            // Android 11+ package visibility: this action is declared in manifest <queries>.
+            if (getPackageManager().queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY).isEmpty()) {
+                status.setText("系统没有可启动的语音识别应用。请启用或安装手机的语音输入/语音助手服务；文字输入仍可正常使用。");
+                transcript.setText("语音服务未检测到 · 可继续使用文字输入");
+                return;
+            }
+            status.setText("正在启动中文语音识别…");
             startActivityForResult(intent, REQUEST_SPEECH);
-        } catch (ActivityNotFoundException e) {
-            status.setText("当前设备没有可用的语音识别服务。");
+        } catch (ActivityNotFoundException | SecurityException e) {
+            status.setText("语音识别应用无法启动。请检查系统语音服务是否可用；文字输入不受影响。");
+            transcript.setText("语音启动失败 · 可继续使用文字输入");
         }
     }
 
@@ -350,7 +359,13 @@ public class MainActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_SPEECH && resultCode == RESULT_OK && data != null) {
             ArrayList<String> results = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
-            if (results != null && !results.isEmpty()) handleUserMessage(results.get(0));
+            if (results != null && !results.isEmpty()) {
+                handleUserMessage(results.get(0));
+            } else {
+                status.setText("没有识别到语音内容，请再试一次，或使用文字输入。");
+            }
+        } else if (requestCode == REQUEST_SPEECH && resultCode == RESULT_CANCELED) {
+            status.setText("语音输入已结束。若未识别成功，请检查系统语音服务或改用文字输入。");
         }
     }
 
