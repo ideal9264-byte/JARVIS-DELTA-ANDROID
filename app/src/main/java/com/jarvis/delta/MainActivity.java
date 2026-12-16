@@ -39,7 +39,10 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private SpeechRecognizer speechRecognizer;
     private boolean ttsReady = false;
+    private boolean speechEnabled = true;
     private boolean restoringHistory = false;
+    private String lastAssistantReply = "";
+    private Button speechToggle;
     private static final String PREFS_NAME = "jarvis_local_data";
     private static final String HISTORY_KEY = "chat_history_v1";
     private static final int MAX_HISTORY = 80;
@@ -52,11 +55,18 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(Color.rgb(5, 12, 20));
         getWindow().setNavigationBarColor(Color.rgb(5, 12, 20));
+        speechEnabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getBoolean("speech_enabled", true);
         tts = new TextToSpeech(this, result -> {
             if (result == TextToSpeech.SUCCESS) {
                 int languageResult = tts.setLanguage(Locale.SIMPLIFIED_CHINESE);
                 ttsReady = languageResult != TextToSpeech.LANG_MISSING_DATA
                         && languageResult != TextToSpeech.LANG_NOT_SUPPORTED;
+                if (status != null && !ttsReady) {
+                    status.setText("语音引擎暂不支持普通话播报；文字回复仍可正常使用。请检查手机文字转语音设置。");
+                }
+            } else if (status != null) {
+                status.setText("语音引擎启动失败；文字回复仍可正常使用。");
             }
         });
         buildInterface();
@@ -180,11 +190,29 @@ public class MainActivity extends Activity {
         diagnoseLp.topMargin = dp(8);
         page.addView(diagnose, diagnoseLp);
 
+        speechToggle = actionButton("语音播报：" + (speechEnabled ? "开启" : "关闭"), Color.rgb(18, 39, 52));
+        speechToggle.setOnClickListener(v -> toggleSpeech());
+        LinearLayout.LayoutParams toggleLp = new LinearLayout.LayoutParams(-1, dp(50));
+        toggleLp.topMargin = dp(8);
+        page.addView(speechToggle, toggleLp);
+
         Button speak = actionButton("测试语音播报", Color.rgb(18, 39, 52));
-        speak.setOnClickListener(v -> say("JARVIS 系统在线，语音播报正常。"));
+        speak.setOnClickListener(v -> say("JARVIS 系统在线，语音播报测试正常。"));
         LinearLayout.LayoutParams speakLp = new LinearLayout.LayoutParams(-1, dp(50));
         speakLp.topMargin = dp(8);
         page.addView(speak, speakLp);
+
+        Button repeat = actionButton("重复上一条回复", Color.rgb(18, 39, 52));
+        repeat.setOnClickListener(v -> {
+            if (lastAssistantReply.isEmpty()) {
+                status.setText("还没有可重复的回复。");
+            } else {
+                say(lastAssistantReply);
+            }
+        });
+        LinearLayout.LayoutParams repeatLp = new LinearLayout.LayoutParams(-1, dp(50));
+        repeatLp.topMargin = dp(8);
+        page.addView(repeat, repeatLp);
 
         Button clearHistory = actionButton("清空本机聊天记录", Color.rgb(55, 38, 42));
         clearHistory.setOnClickListener(v -> clearLocalHistory());
@@ -192,7 +220,7 @@ public class MainActivity extends Activity {
         clearLp.topMargin = dp(8);
         page.addView(clearHistory, clearLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  4.4.0  •  KEYBOARD VOICE INPUT", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  4.5.0  •  VOICE EXPERIENCE UPDATE", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -295,8 +323,20 @@ public class MainActivity extends Activity {
         addMessage("你", words, true);
         String answer = localReply(words);
         addMessage("JARVIS", answer, false);
+        lastAssistantReply = answer;
         status.setText("已处理请求 · 本地助手模式");
         say(answer);
+    }
+
+    private void toggleSpeech() {
+        speechEnabled = !speechEnabled;
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                .putBoolean("speech_enabled", speechEnabled).apply();
+        if (!speechEnabled && tts != null) tts.stop();
+        if (speechToggle != null) {
+            speechToggle.setText("语音播报：" + (speechEnabled ? "开启" : "关闭"));
+        }
+        status.setText(speechEnabled ? "语音播报已开启。" : "语音播报已关闭；文字回复不受影响。");
     }
 
     private String localReply(String input) {
@@ -304,8 +344,11 @@ public class MainActivity extends Activity {
         if (q.contains("你是谁") || q.contains("介绍") || q.contains("你能做什么") || q.contains("功能")) {
             return "我是 JARVIS C 手机版助手。目前已支持中文文字对话、系统语音识别和语音播报。云端大模型、实时价格数据和游戏声音分析仍在开发中。";
         }
+        if (q.contains("再说一遍") || q.contains("重复上一条") || q.contains("重播")) {
+            return lastAssistantReply.isEmpty() ? "目前还没有上一条回复可以重复。" : lastAssistantReply;
+        }
         if (q.contains("状态") || q.contains("版本") || q.contains("进度")) {
-            return "当前版本 4.1.0。本地文字聊天、中文语音输入、语音播报和本机聊天记录已整合。本版本继续采用本地规则助手，不需要云端账号，也不会自动上传聊天内容。";
+            return "当前版本 4.5.0。已支持豆包键盘语音转文字、本地文字对话、普通话语音播报开关、重复上一条回复和本机聊天记录。当前仍是本地规则助手，尚未接入云端大模型。";
         }
         if (q.contains("价格") || q.contains("物价") || q.contains("值多少")) {
             return "物品价格查询模块尚未连接实时数据源。我不会编造价格；你可以告诉我物品名称和你看到的价格，我可以帮你整理或计算。";
@@ -320,7 +363,7 @@ public class MainActivity extends Activity {
             return "隐私说明：聊天记录保存在本应用的私有本机存储中，最多保留最近 80 条；本版本没有联网聊天功能，不会把对话自动发送到云端。你可以使用“清空本机聊天记录”删除记录。";
         }
         if (q.contains("能不能联网") || q.contains("云端") || q.contains("大模型")) {
-            return "当前 4.0 采用本地规则助手，不连接云端大模型，也不需要 API 密钥或付费服务。复杂问题的理解能力有限，我会明确说明能力边界，不会假装联网或编造实时信息。";
+            return "当前 4.5.0 仍采用本地规则助手，尚未连接云端大模型。复杂问题的理解能力有限，我会明确说明能力边界，不会假装联网或编造实时信息。";
         }
         if (q.contains("游戏") || q.contains("三角洲") || q.contains("反作弊")) {
             return "游戏辅助坚持公平与安全：只处理你主动提供、且系统允许访问的信息；不读取游戏内存、不注入游戏、不自动操作，也不绕过反作弊。实时游戏音频分析目前尚未接入。";
@@ -331,7 +374,7 @@ public class MainActivity extends Activity {
         if (q.contains("你好") || q.equals("嗨") || q.contains("在吗")) {
             return "你好，我在。你可以输入文字或使用语音指令；也可以问我当前版本、隐私设置和已支持的功能。";
         }
-        return "我收到你的问题了。目前我是 JARVIS C 4.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
+        return "我收到你的问题了。目前我是 JARVIS C 4.5.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
     }
 
     // Use the user's selected keyboard IME for dictation (e.g. Doubao Input Method).
@@ -395,7 +438,7 @@ public class MainActivity extends Activity {
 
     private void say(String words) {
         if (status != null) status.setText(words);
-        if (ttsReady && tts != null) {
+        if (speechEnabled && ttsReady && tts != null) {
             tts.speak(words, TextToSpeech.QUEUE_FLUSH, null, "jarvis-utterance");
         }
     }
