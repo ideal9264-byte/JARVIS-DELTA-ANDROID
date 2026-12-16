@@ -1,9 +1,9 @@
-# J.A.R.V.I.S. C — Android 4.0.0
+# J.A.R.V.I.S. C — Android 4.1.0
 
-A native Android local assistant. Version 4.0 improves the local Chinese command-and-response experience and makes supported features and privacy boundaries clearer.
+A native Android local assistant. Version 4.1 improves the local Chinese command-and-response experience and makes supported features and privacy boundaries clearer.
 
 ## Features
-- Chinese speech input through the Android speech recognition service (microphone permission required).
+- Chinese speech input through Android's speech recognition activity, with Android 11+ package-visibility support and clearer fallback messages (microphone permission required).
 - Chinese text-to-speech output when supported by the device.
 - Local chat history stored in app-private SharedPreferences; up to the latest 80 messages are retained.
 - Clear-history control inside the app.
