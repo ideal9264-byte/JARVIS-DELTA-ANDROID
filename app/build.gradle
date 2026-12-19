@@ -9,6 +9,7 @@ android {
     defaultConfig {
         applicationId 'com.jarvis.delta'
         minSdk 26
+        testInstrumentationRunner 'com.jarvis.delta.smoke.ReplaySmoke'
         targetSdk 35
         versionCode 11
         versionName '4.7.0'
