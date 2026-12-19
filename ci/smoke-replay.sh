@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# A disposable runner only, never a user's physical device.
+set -euo pipefail
+: "${GITHUB_ACTIONS:?}"
+APK=app/build/outputs/apk/debug/app-debug.apk
+"$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose "$APK"
+sha256sum "$APK"
+mkdir -p build/tactical-smoke
+if [[ ! -w /dev/kvm ]]; then sudo setfacl -m "u:$(id -un):rw" /dev/kvm; fi
+export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+sdk="$(find -L "$ANDROID_HOME/cmdline-tools" -name sdkmanager | sort -V | tail -1)"
+export PATH="$(dirname "$sdk"):$PATH"
+image='system-images;android-35;google_apis;x86_64'
+sdkmanager --install emulator "$image"
+export ANDROID_AVD_HOME="$HOME/.android/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+echo no | avdmanager create avd --name tactical_ci --device pixel_6 --package "$image" --force
+emulator -avd tactical_ci -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
+  -gpu swiftshader_indirect -accel on -cores 2 -memory 3072 > build/tactical-smoke/emulator.log 2>&1 &
+emu=$!
+trap 'kill "$emu" 2>/dev/null || true' EXIT
+export ANDROID_SERIAL=emulator-5554
+adb start-server
+for attempt in {1..100}; do
+  if ! kill -0 "$emu" 2>/dev/null; then cat build/tactical-smoke/emulator.log; exit 1; fi
+  if [[ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then break; fi
+  sleep 2
+done
+test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1
+adb shell svc power stayon true
+adb shell settings put system screen_off_timeout 1800000
+adb shell input keyevent KEYCODE_WAKEUP
+adb shell wm dismiss-keyguard
+adb shell settings put global window_animation_scale 0
+adb shell settings put global transition_animation_scale 0
+adb shell settings put global animator_duration_scale 0
+adb install -r "$APK"
+adb shell am start -W -n com.jarvis.delta/.MainActivity
+python3 - <<'PY'
+import re
+import subprocess as sp
+import time
+import xml.etree.ElementTree as E
+from pathlib import Path
+
+def adb(*args):
+    return sp.check_output(("adb",) + args)
+
+def wait_text(text, artifact):
+    for _ in range(6):
+        try:
+            adb("shell", "uiautomator", "dump", "/sdcard/tactical-ui.xml")
+            xml = adb("exec-out", "cat", "/sdcard/tactical-ui.xml")
+            Path("build/tactical-smoke", artifact + ".xml").write_bytes(xml)
+            for node in E.fromstring(xml).iter("node"):
+                if node.get("text") == text:
+                    return node
+        except (sp.CalledProcessError, E.ParseError):
+            pass
+        time.sleep(1)
+    raise RuntimeError(f"Missing UI element: {text}")
+
+button = wait_text("打开本地录屏复盘", "home")
+x1, y1, x2, y2 = (int(n) for n in re.findall(r"\d+", button.get("bounds", "")))
+adb("shell", "input", "tap", str((x1 + x2)//2), str((y1 + y2)//2))
+wait_text("JARVIS  /  录屏复盘", "replay")
+wait_text("请选择一段录屏", "replay")
+Path("build/tactical-smoke/replay.png").write_bytes(adb("exec-out", "screencap", "-p"))
+print("Verified exact signed APK installed, launcher opened, and replay screen opened by touch")
+PY
