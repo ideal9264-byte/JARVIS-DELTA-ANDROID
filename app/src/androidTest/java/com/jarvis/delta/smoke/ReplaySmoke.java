@@ -49,7 +49,19 @@ public final class ReplaySmoke extends Instrumentation {
             awaitClock(false);
             await(tagged, true);
             awaitClock(true);
-            result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker\n");
+            getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
+            await("手动撤离倒计时", true);
+            await("开始倒计时", true);
+            await("撤离倒计时：剩余 30 秒以内", false);
+            await("撤离倒计时：剩余 20 秒以内", false);
+            await("00:10", false);
+            await("倒计时结束", false);
+            await("开始倒计时", true);
+            await("取消倒计时", true);
+            await("倒计时已取消", false);
+            await("00:00", false);
+            result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker"
+                    + "\nVerified visible countdown reminders at 30 and 20 seconds, expiration and cancellation\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
             java.io.StringWriter detail = new java.io.StringWriter();

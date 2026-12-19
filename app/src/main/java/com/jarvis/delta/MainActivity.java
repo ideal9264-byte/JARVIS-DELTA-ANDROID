@@ -130,6 +130,9 @@ public class MainActivity extends Activity {
         Button replay = actionButton("打开本地录屏复盘", Color.rgb(17, 60, 74));
         replay.setOnClickListener(v -> startActivity(new Intent(this, ReplayReviewActivity.class)));
         page.addView(replay, new LinearLayout.LayoutParams(-1, dp(54)));
+        Button timer = actionButton("手动撤离倒计时", Color.rgb(17, 60, 74));
+        timer.setOnClickListener(v -> startActivity(new Intent(this, ExtractionTimerActivity.class)));
+        page.addView(timer, new LinearLayout.LayoutParams(-1, dp(54)));
 
         status = label("系统待命。你可以输入文字，或点击语音指令。", 13, Color.WHITE);
         status.setPadding(dp(13), dp(12), dp(13), dp(12));
