@@ -68,3 +68,11 @@ wait_text("请选择一段录屏", "replay")
 Path("build/tactical-smoke/replay.png").write_bytes(adb("exec-out", "screencap", "-p"))
 print("Verified exact signed APK installed, launcher opened, and replay screen opened by touch")
 PY
+
+# After the physical screen check, verify real import and marker persistence
+# using a generated test video and the standard document result contract.
+adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r com.jarvis.delta.test/com.jarvis.delta.smoke.ReplaySmoke \
+  | tr -d '\r' | tee build/tactical-smoke/replay-integration.txt
+grep -Fxq 'Verified Android replay import, seek, create marker and reopen marker' build/tactical-smoke/replay-integration.txt
+grep -Fxq 'INSTRUMENTATION_CODE: -1' build/tactical-smoke/replay-integration.txt
