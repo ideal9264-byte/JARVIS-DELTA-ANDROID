@@ -2,7 +2,7 @@ name: Android APK
 
 on:
   push:
-    branches: [ "main" ]
+    branches: [ "main", "feature/android-replay-handoff" ]
   pull_request:
     branches: [ "main" ]
   workflow_dispatch:
@@ -32,6 +32,17 @@ jobs:
           echo "/opt/gradle-8.9/bin" >> "$GITHUB_PATH"
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Verify APK installation and open local replay on Android 15
+        if: github.ref == 'refs/heads/feature/android-replay-handoff'
+        timeout-minutes: 15
+        run: bash ci/smoke-replay.sh
+      - name: Upload smoke evidence
+        if: always() && github.ref == 'refs/heads/feature/android-replay-handoff'
+        uses: actions/upload-artifact@v4
+        with:
+          name: JARVIS-C-replay-smoke
+          path: build/tactical-smoke/
+          if-no-files-found: ignore
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
