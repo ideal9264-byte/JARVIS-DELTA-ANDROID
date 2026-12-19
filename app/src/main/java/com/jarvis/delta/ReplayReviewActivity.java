@@ -1,0 +1,227 @@
+package com.jarvis.delta;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.MediaController;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.VideoView;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/** Local review of a recording explicitly chosen by the player. Nothing is uploaded. */
+public final class ReplayReviewActivity extends Activity {
+    private static final int OPEN_VIDEO = 68;
+    private static final String PREFS = "replay_review";
+    private static final int MAX_EVENTS = 200;
+    private static final int DARK = 0xff081421, CYAN = 0xff70e6ed, LIGHT = 0xffe9f5fc;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ArrayList<Marker> markers = new ArrayList<>();
+    private VideoView video;
+    private TextView status;
+    private LinearLayout timeline;
+    private Uri clip;
+    private boolean ready;
+    private int position;
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (ready && video.isPlaying()) {
+                position = video.getCurrentPosition();
+                updateClock();
+            }
+            main.postDelayed(this, 200);
+        }
+    };
+
+    private static final class Marker {
+        final int position;
+        final String type;
+        Marker(int position, String type) { this.position = position; this.type = type; }
+    }
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(DARK);
+        root.setPadding(dp(14), dp(14), dp(14), dp(12));
+        root.setOnApplyWindowInsetsListener((view, insets) -> {
+            view.setPadding(dp(14) + insets.getSystemWindowInsetLeft(),
+              dp(14) + insets.getSystemWindowInsetTop(), dp(14) + insets.getSystemWindowInsetRight(),
+              dp(12) + insets.getSystemWindowInsetBottom());
+            return insets;
+        });
+        setContentView(root);
+        TextView title = label("JARVIS  /  录屏复盘", 22, CYAN);
+        root.addView(title);
+        root.addView(label("仅分析你主动选择的本地录屏。标注是你的观察，不是自动识别结果。", 13, LIGHT));
+        addButton(root, "打开录屏", this::pickVideo);
+
+        video = new VideoView(this);
+        root.addView(video, new LinearLayout.LayoutParams(-1, dp(180)));
+        MediaController media = new MediaController(this);
+        media.setAnchorView(video);
+        video.setMediaController(media);
+        video.setOnPreparedListener(player -> {
+            ready = true;
+            seek(position);
+            video.pause();
+        });
+        video.setOnCompletionListener(player -> { position = video.getDuration(); updateClock(); });
+        video.setOnErrorListener((player, what, extra) -> {
+            ready = false;
+            status.setText("录屏暂不可播放。请重新选择已保存在手机里的 MP4。");
+            return true;
+        });
+        status = label("请选择一段录屏", 14, CYAN);
+        root.addView(status);
+
+        LinearLayout controls = new LinearLayout(this);
+        root.addView(controls);
+        addButton(controls, "播放 / 暂停", () -> {
+            if (!ready) return;
+            if (video.isPlaying()) { video.pause(); position = video.getCurrentPosition(); updateClock(); }
+            else video.start();
+        });
+        addButton(controls, "← 0.25 秒", () -> step(-250));
+        addButton(controls, "0.25 秒 →", () -> step(250));
+        addButton(root, "添加当前时间标注", this::pickMarker);
+        ScrollView events = new ScrollView(this);
+        timeline = new LinearLayout(this);
+        timeline.setOrientation(LinearLayout.VERTICAL);
+        events.addView(timeline);
+        root.addView(events, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (state != null) position = state.getInt("position", 0);
+        String saved = getSharedPreferences(PREFS, MODE_PRIVATE).getString("selected_uri", null);
+        if (saved != null) open(Uri.parse(saved));
+        else drawMarkers();
+    }
+
+    @Override protected void onResume() { super.onResume(); main.post(tick); }
+    @Override protected void onPause() {
+        main.removeCallbacks(tick);
+        if (ready) { position = currentPosition(); video.pause(); }
+        super.onPause();
+    }
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putInt("position", currentPosition());
+        super.onSaveInstanceState(out);
+    }
+    @Override protected void onDestroy() {
+        main.removeCallbacks(tick);
+        if (video != null) video.stopPlayback();
+        super.onDestroy();
+    }
+
+    private int currentPosition() { return ready && video.isPlaying() ? video.getCurrentPosition() : position; }
+    private void pickVideo() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("video/*")
+          .addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+            | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        try { startActivityForResult(intent, OPEN_VIDEO); }
+        catch (android.content.ActivityNotFoundException unavailable) { status.setText("手机上没有可用的文件选择器。"); }
+    }
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != OPEN_VIDEO || result != RESULT_OK || data == null || data.getData() == null) return;
+        Uri next = data.getData();
+        if (!"content".equals(next.getScheme())) return;
+        try {
+            getContentResolver().takePersistableUriPermission(next, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("selected_uri", next.toString()).apply();
+        } catch (SecurityException temporary) {
+            getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove("selected_uri").apply();
+        }
+        position = 0;
+        open(next);
+    }
+    private void open(Uri input) {
+        clip = input;
+        ready = false;
+        markers.clear();
+        String raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString("events:" + clip, "[]");
+        try {
+            JSONArray data = new JSONArray(raw);
+            for (int i = 0; i < data.length() && i < MAX_EVENTS; i++) {
+                JSONObject m = data.getJSONObject(i);
+                markers.add(new Marker(m.getInt("ms"), m.getString("type")));
+            }
+        } catch (org.json.JSONException ignored) { markers.clear(); }
+        status.setText("正在打开录屏…");
+        video.setVideoURI(input);
+        drawMarkers();
+    }
+    private void step(int delta) {
+        if (!ready) return;
+        int target = currentPosition() + delta;
+        video.pause();
+        seek(target);
+    }
+    private void seek(int absoluteMs) {
+        if (!ready) return;
+        position = Math.min(Math.max(absoluteMs, 0), Math.max(0, video.getDuration()));
+        video.seekTo(position);
+        updateClock();
+    }
+    private void updateClock() { status.setText(clock(position) + " / " + clock(video.getDuration())); }
+    private void pickMarker() {
+        if (!ready) { status.setText("先打开录屏再标注。"); return; }
+        if (markers.size() >= MAX_EVENTS) { status.setText("这段录屏的标注已达到上限。"); return; }
+        final int at = currentPosition();
+        video.pause();
+        seek(at);
+        final String[] types = {"听见脚步", "听见枪声", "可见队友", "可见剩余弹量", "可见击倒或结算", "其他观察"};
+        new android.app.AlertDialog.Builder(this).setTitle("记录 " + clock(at))
+            .setItems(types, (dialog, index) -> { markers.add(new Marker(at, types[index])); saveMarkers(); drawMarkers(); })
+            .setNegativeButton("取消", null).show();
+    }
+    private void saveMarkers() {
+        JSONArray data = new JSONArray();
+        for (Marker m : markers) {
+            JSONObject item = new JSONObject();
+            try { item.put("ms", m.position); item.put("type", m.type); data.put(item); }
+            catch (org.json.JSONException impossible) { throw new IllegalStateException(impossible); }
+        }
+        getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("events:" + clip, data.toString()).apply();
+    }
+    private void drawMarkers() {
+        markers.sort(Comparator.comparingInt(m -> m.position));
+        timeline.removeAllViews();
+        if (markers.isEmpty()) timeline.addView(label("还没有标注。点击标注可跳回对应画面。", 13, LIGHT));
+        for (Marker m : markers) {
+            Button row = new Button(this);
+            row.setText(clock(m.position) + "  " + m.type);
+            row.setOnClickListener(v -> { if (ready) { video.pause(); seek(m.position); } });
+            row.setOnLongClickListener(v -> {
+                new android.app.AlertDialog.Builder(this).setMessage("删除这条标注？")
+                  .setPositiveButton("删除", (d, w) -> { markers.remove(m); saveMarkers(); drawMarkers(); })
+                  .setNegativeButton("取消", null).show(); return true;
+            });
+            timeline.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        }
+    }
+    private TextView label(String s, int size, int color) {
+        TextView view = new TextView(this); view.setText(s); view.setTextSize(size); view.setTextColor(color); return view;
+    }
+    private void addButton(LinearLayout box, String text, Runnable action) {
+        Button b = new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(v -> action.run());
+        boolean horizontal = box.getOrientation() == LinearLayout.HORIZONTAL;
+        box.addView(b, new LinearLayout.LayoutParams(horizontal ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
+               ViewGroup.LayoutParams.WRAP_CONTENT, horizontal ? 1 : 0));
+    }
+    private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+    private static String clock(int ms) {
+        int n = Math.max(0, ms);
+        return String.format(Locale.ROOT, "%02d:%02d.%02d", n / 60000, (n / 1000) % 60, (n % 1000) / 10);
+    }
+}
