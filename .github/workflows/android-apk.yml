@@ -30,8 +30,16 @@ jobs:
           curl -L https://services.gradle.org/distributions/gradle-8.9-bin.zip -o /tmp/gradle.zip
           unzip -q /tmp/gradle.zip -d /opt
           echo "/opt/gradle-8.9/bin" >> "$GITHUB_PATH"
+      - name: Build synthetic replay fixture
+        if: github.ref == 'refs/heads/feature/android-replay-handoff'
+        run: |
+          set -e
+          command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
+          mkdir -p app/src/androidTest/assets
+          ffmpeg -v error -y -f lavfi -i color=color=blue:size=320x180:rate=24:duration=3 \
+            -c:v libx264 -pix_fmt yuv420p -movflags +faststart app/src/androidTest/assets/replay-qa.mp4
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify APK installation and open local replay on Android 15
         if: github.ref == 'refs/heads/feature/android-replay-handoff'
         timeout-minutes: 15
