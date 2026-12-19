@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         top.addView(label("● LOCAL CORE ONLINE", 10, cyan));
         page.addView(top);
 
-        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.6.0", 10, muted);
+        TextView subtitle = label("PERSONAL AI ASSISTANT  /  BUILD 4.7.0", 10, muted);
         subtitle.setPadding(0, dp(7), 0, dp(18));
         page.addView(subtitle);
 
@@ -126,6 +126,10 @@ public class MainActivity extends Activity {
         grid.addView(infoCard("02  AI LINK", "云端 AI 尚未配置；当前使用本地指令助手", muted));
         grid.addView(infoCard("03  GAME SUPPORT", "公平辅助模式：仅处理用户主动提供的信息", muted));
         page.addView(grid);
+
+        Button replay = actionButton("打开本地录屏复盘", Color.rgb(17, 60, 74));
+        replay.setOnClickListener(v -> startActivity(new Intent(this, ReplayReviewActivity.class)));
+        page.addView(replay, new LinearLayout.LayoutParams(-1, dp(54)));
 
         status = label("系统待命。你可以输入文字，或点击语音指令。", 13, Color.WHITE);
         status.setPadding(dp(13), dp(12), dp(13), dp(12));
@@ -220,7 +224,7 @@ public class MainActivity extends Activity {
         clearLp.topMargin = dp(8);
         page.addView(clearHistory, clearLp);
 
-        TextView foot = label("J.A.R.V.I.S. C  •  4.6.0  •  VOICE RELIABILITY UPDATE", 9, muted);
+        TextView foot = label("J.A.R.V.I.S. C  •  4.7.0  •  LOCAL REPLAY REVIEW", 9, muted);
         foot.setGravity(Gravity.CENTER);
         foot.setPadding(0, dp(20), 0, 0);
         page.addView(foot);
@@ -342,13 +346,13 @@ public class MainActivity extends Activity {
     private String localReply(String input) {
         String q = input.toLowerCase(Locale.ROOT);
         if (q.contains("你是谁") || q.contains("介绍") || q.contains("你能做什么") || q.contains("功能")) {
-            return "我是 JARVIS C 手机版助手。目前已支持中文文字对话、系统语音识别和语音播报。云端大模型、实时价格数据和游戏声音分析仍在开发中。";
+            return "我是 JARVIS C 手机版助手。目前支持本地录屏复盘、手动标注、中文文字对话和语音播报。云端大模型、实时价格数据和游戏声音分析仍在开发中。";
         }
         if (q.contains("再说一遍") || q.contains("重复上一条") || q.contains("重播")) {
             return lastAssistantReply.isEmpty() ? "目前还没有上一条回复可以重复。" : lastAssistantReply;
         }
         if (q.contains("状态") || q.contains("版本") || q.contains("进度")) {
-            return "当前版本 4.6.0。已支持豆包键盘语音转文字、本地文字对话、普通话语音播报开关、重复上一条回复和本机聊天记录。当前仍是本地规则助手，尚未接入云端大模型。";
+            return "当前版本 4.7.0。已支持豆包键盘语音转文字、本地文字对话、普通话语音播报开关、重复上一条回复和本机聊天记录。当前仍是本地规则助手，尚未接入云端大模型。";
         }
         if (q.contains("价格") || q.contains("物价") || q.contains("值多少")) {
             return "物品价格查询模块尚未连接实时数据源。我不会编造价格；你可以告诉我物品名称和你看到的价格，我可以帮你整理或计算。";
@@ -363,7 +367,7 @@ public class MainActivity extends Activity {
             return "隐私说明：聊天记录保存在本应用的私有本机存储中，最多保留最近 80 条；本版本没有联网聊天功能，不会把对话自动发送到云端。你可以使用“清空本机聊天记录”删除记录。";
         }
         if (q.contains("能不能联网") || q.contains("云端") || q.contains("大模型")) {
-            return "当前 4.5.0 仍采用本地规则助手，尚未连接云端大模型。复杂问题的理解能力有限，我会明确说明能力边界，不会假装联网或编造实时信息。";
+            return "当前版本 仍采用本地规则助手，尚未连接云端大模型。复杂问题的理解能力有限，我会明确说明能力边界，不会假装联网或编造实时信息。";
         }
         if (q.contains("游戏") || q.contains("三角洲") || q.contains("反作弊")) {
             return "游戏辅助坚持公平与安全：只处理你主动提供、且系统允许访问的信息；不读取游戏内存、不注入游戏、不自动操作，也不绕过反作弊。实时游戏音频分析目前尚未接入。";
@@ -374,7 +378,7 @@ public class MainActivity extends Activity {
         if (q.contains("你好") || q.equals("嗨") || q.contains("在吗")) {
             return "你好，我在。你可以输入文字或使用语音指令；也可以问我当前版本、隐私设置和已支持的功能。";
         }
-        return "我收到你的问题了。目前我是 JARVIS C 4.6.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
+        return "我收到你的问题了。目前我是 JARVIS C 4.7.0 本地助手，可以处理部分常见指令；这条问题超出了现有本地规则的理解范围。我不会编造答案。你可以换一种说法，或询问“帮助”“版本状态”“隐私说明”。";
     }
 
     // Use the user's selected keyboard IME for dictation (e.g. Doubao Input Method).
