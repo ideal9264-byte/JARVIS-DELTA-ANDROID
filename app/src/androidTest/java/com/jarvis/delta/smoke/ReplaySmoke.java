@@ -84,12 +84,14 @@ public final class ReplaySmoke extends Instrumentation {
             await("离线语音内测", true);
             await("离线中文语音内测", false);
             await("开始说话", false);
+            verifyVirtualMicrophone(target);
             result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker"
                     + "\nVerified bounded replay stereo decode without inferring event type"
                     + "\nVerified manual summary separates audio and visible observations, and deduplicates same timestamp"
                     + "\nVerified visible countdown reminders at 30 and 20 seconds, expiration and cancellation"
                     + "\nVerified Android offline Mandarin fixture and silence: " + mandarin
-                    + "\nVerified Android foreground microphone start, cancel and reopen\n");
+                    + "\nVerified Android foreground microphone start, cancel and reopen"
+                    + "\nVerified active Android microphone transcribed the public Mandarin speech fixture\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
             java.io.StringWriter detail = new java.io.StringWriter();
@@ -98,6 +100,29 @@ public final class ReplaySmoke extends Instrumentation {
             finish(Activity.RESULT_CANCELED, result);
         } finally {
             if (asset != null) getTargetContext().getContentResolver().delete(asset, null, null);
+        }
+    }
+
+    private void verifyVirtualMicrophone(Context target) throws Exception {
+        java.io.File storage = target.getNoBackupFilesDir();
+        java.io.File ready = new java.io.File(storage, "replay-qa-voice-ready");
+        java.io.File done = new java.io.File(storage, "replay-qa-voice-done");
+        ready.delete();
+        done.delete();
+        try {
+            await("开始说话", true);
+            await("正在听，请说话", false);
+            if (!ready.createNewFile()) throw new AssertionError("Cannot signal public audio injector");
+            long limit = SystemClock.uptimeMillis() + 10_000;
+            while (!done.isFile() && SystemClock.uptimeMillis() < limit) SystemClock.sleep(60);
+            if (!done.isFile()) throw new AssertionError("Public microphone fixture never completed");
+            await("完成并转写", true);
+            await("已完成本地转写", false);
+            awaitMatch(t -> t.replace("9", "九").replace("5", "五").replaceAll("[。！？，、.!,? ]", "")
+                .equals("开放时间早上九点至下午五点"), false, "exact spoken Mandarin through the microphone");
+        } finally {
+            ready.delete();
+            done.delete();
         }
     }
 

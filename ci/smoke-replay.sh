@@ -15,10 +15,17 @@ sdkmanager --install emulator "$image"
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | avdmanager create avd --name tactical_ci --device pixel_6 --package "$image" --force
-emulator -avd tactical_ci -port 5554 -no-window -no-audio -no-snapshot -no-boot-anim \
+emulator -avd tactical_ci -port 5554 -no-window -grpc 8554 -grpc-use-token -no-snapshot -no-boot-anim \
   -gpu swiftshader_indirect -accel on -cores 2 -memory 3072 > build/tactical-smoke/emulator.log 2>&1 &
 emu=$!
-trap 'kill "$emu" 2>/dev/null || true' EXIT
+voice_dir=
+inject_pid=
+cleanup() {
+  [[ -z "$inject_pid" ]] || kill "$inject_pid" 2>/dev/null || true
+  kill "$emu" 2>/dev/null || true
+  [[ -z "$voice_dir" ]] || rm -rf "$voice_dir"
+}
+trap cleanup EXIT
 export ANDROID_SERIAL=emulator-5554
 adb start-server
 for attempt in {1..100}; do
@@ -86,12 +93,37 @@ print("Verified debug Mandarin engine and model packaging; speech fixture is tes
 PY
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell pm grant com.jarvis.delta android.permission.RECORD_AUDIO
+# The only audio sent is the checksum-verified public fixture, via this runner's loopback.
+voice_dir="$(mktemp -d)"
+python3 -m venv "$voice_dir/venv"
+py="$voice_dir/venv/bin/python"
+"$py" -m pip -q install grpcio-tools==1.76.0
+proto="$ANDROID_HOME/emulator/lib"
+"$py" -m grpc_tools.protoc -I "$proto" --python_out="$voice_dir" --grpc_python_out="$voice_dir" "$proto/emulator_controller.proto"
+ffmpeg -v error -y -f s16le -ar 16000 -ac 1 -i app/src/androidTest/assets/replay-voice-qa.pcm "$voice_dir/zh.wav"
+(
+  for ((i=0;i<650;i++)); do
+    if adb shell run-as com.jarvis.delta test -f no_backup/replay-qa-voice-ready >/dev/null 2>&1; then
+      PYTHONPATH="$voice_dir" "$py" ci/inject-replay-mandarin.py "$voice_dir/zh.wav"
+      sleep 0.35
+      adb shell run-as com.jarvis.delta touch no_backup/replay-qa-voice-done
+      exit 0
+    fi
+    sleep 0.2
+  done
+  echo 'Timed out waiting for foreground recording' >&2
+  exit 1
+) >build/tactical-smoke/voice-injector.txt 2>&1 &
+inject_pid=$!
 adb shell am instrument -w -r com.jarvis.delta.test/com.jarvis.delta.smoke.ReplaySmoke \
   | tr -d '\r' | tee build/tactical-smoke/replay-integration.txt
-adb logcat -d -s JarvisReplayAudio:W | tee build/tactical-smoke/audio-diagnostics.txt
+adb logcat -d -s JarvisReplayAudio:W JarvisLocalVoice:W | tee build/tactical-smoke/audio-diagnostics.txt
 grep -Fxq 'Verified Android replay import, seek, create marker and reopen marker' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'INSTRUMENTATION_CODE: -1' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified visible countdown reminders at 30 and 20 seconds, expiration and cancellation' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified bounded replay stereo decode without inferring event type' build/tactical-smoke/replay-integration.txt
 grep -Fq 'Verified Android offline Mandarin fixture and silence:' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified Android foreground microphone start, cancel and reopen' build/tactical-smoke/replay-integration.txt
+grep -Fxq 'Verified active Android microphone transcribed the public Mandarin speech fixture' build/tactical-smoke/replay-integration.txt
+wait "$inject_pid"
+inject_pid=
