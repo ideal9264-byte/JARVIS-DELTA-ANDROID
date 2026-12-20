@@ -119,6 +119,7 @@ adb shell am instrument -w -r com.jarvis.delta.test/com.jarvis.delta.smoke.Repla
   | tr -d '\r' | tee build/tactical-smoke/replay-integration.txt
 adb logcat -d -s JarvisReplayAudio:W JarvisLocalVoice:W | tee build/tactical-smoke/audio-diagnostics.txt
 grep -Fxq 'Verified Android replay import, seek, create marker and reopen marker' build/tactical-smoke/replay-integration.txt
+grep -Fxq 'Verified importing a local video automatically starts the extraction frame scan' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'INSTRUMENTATION_CODE: -1' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified visible countdown reminders at 30 and 20 seconds, expiration and cancellation' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified bounded replay stereo decode without inferring event type' build/tactical-smoke/replay-integration.txt

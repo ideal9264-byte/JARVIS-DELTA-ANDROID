@@ -27,6 +27,7 @@ import org.vosk.Recognizer;
 /** Debug-only foreground microphone prototype. Audio is neither saved nor sent. */
 public final class VoiceCheckActivity extends Activity {
     private static final int AUDIO_PERMISSION = 74, RATE = 16000;
+    private static final int MAX_CAPTURE_SECONDS = 12;
     private static final String MODEL = "vosk-model-small-cn-0.22";
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private Button start, finish, cancel;
@@ -137,6 +138,7 @@ public final class VoiceCheckActivity extends Activity {
     private void runSession(Session current) {
         AudioRecord mic = null;
         short[] pcm = new short[2048];
+        short[] capture = new short[RATE * MAX_CAPTURE_SECONDS];
         String finalText = "", failed = null;
         long captureMs = 0, largestReadGapMs = 0;
         int sampleCount = 0;
@@ -150,7 +152,7 @@ public final class VoiceCheckActivity extends Activity {
                 int min = AudioRecord.getMinBufferSize(RATE, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT);
                 if (min <= 0) throw new IOException("No supported recording buffer");
                 mic = new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION, RATE,
-                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(4096, min * 2));
+                        AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Math.max(RATE * Short.BYTES, min * 2));
                 if (stopped(current)) return;
                 if (mic.getState() != AudioRecord.STATE_INITIALIZED) throw new IOException("Microphone unavailable");
                 mic.startRecording();
@@ -163,26 +165,45 @@ public final class VoiceCheckActivity extends Activity {
                 });
                 long captureStart = SystemClock.elapsedRealtime();
                 long lastRead = captureStart;
-                long limit = captureStart + 12_000;
-                StringBuilder transcript = new StringBuilder();
-                while (!stopped(current) && !current.finish && SystemClock.elapsedRealtime() < limit) {
-                    int read = mic.read(pcm, 0, pcm.length, AudioRecord.READ_NON_BLOCKING);
+                long limit = captureStart + MAX_CAPTURE_SECONDS * 1000L;
+                // Drain AudioRecord without running the decoder on this hot path. A
+                // slow acceptWaveForm can otherwise overrun the short input ring.
+                while (!stopped(current) && !current.finish && sampleCount < capture.length
+                        && SystemClock.elapsedRealtime() < limit) {
+                    int requested = Math.min(pcm.length, capture.length - sampleCount);
+                    int read = mic.read(pcm, 0, requested, AudioRecord.READ_NON_BLOCKING);
                     if (read < 0) throw new IOException("Microphone read failed");
                     if (read == 0) { SystemClock.sleep(18); continue; }
                     long now = SystemClock.elapsedRealtime();
                     largestReadGapMs = Math.max(largestReadGapMs, now - lastRead);
                     lastRead = now;
                     int second = (int) Math.min(12, (now - captureStart) / 1000);
+                    System.arraycopy(pcm, 0, capture, sampleCount, read);
                     sampleCount += read;
                     for (int i = 0; i < read; i++) {
                         int amplitude = Math.abs((int) pcm[i]);
                         if (amplitude >= 128) signalBySecond[second]++;
                         levelsBySecond[second] += amplitude;
                     }
-                    if (rec.acceptWaveForm(pcm, read)) transcript.append(text(rec.getResult()));
                 }
                 captureMs = SystemClock.elapsedRealtime() - captureStart;
-                mic.stop(); // Close the mic before emitting any reply or callback.
+                mic.stop();
+                mic.release();
+                mic = null;
+                if (stopped(current)) return;
+                runOnUiThread(() -> {
+                    if (active && session == current) {
+                        finish.setEnabled(false);
+                        status.setText("正在本机转写");
+                    }
+                });
+                StringBuilder transcript = new StringBuilder();
+                for (int offset = 0; offset < sampleCount; offset += pcm.length) {
+                    if (stopped(current)) return;
+                    int count = Math.min(pcm.length, sampleCount - offset);
+                    System.arraycopy(capture, offset, pcm, 0, count);
+                    if (rec.acceptWaveForm(pcm, count)) transcript.append(text(rec.getResult()));
+                }
                 if (stopped(current)) return;
                 finalText = transcript.append(text(rec.getFinalResult())).toString();
             }
@@ -192,6 +213,7 @@ public final class VoiceCheckActivity extends Activity {
         } finally {
             if (mic != null) mic.release();
             Arrays.fill(pcm, (short) 0);
+            Arrays.fill(capture, (short) 0);
             // The handshake file is written only by instrumentation for the public fixture.
             // Report aggregate capture metrics, never PCM or recognized words.
             if (new File(getNoBackupFilesDir(), "replay-qa-voice-ready").isFile()) {

@@ -93,6 +93,7 @@ public final class ReplaySmoke extends Instrumentation {
             await("离线语音内测", true);
             await("离线中文语音内测", false);
             await("开始说话", false);
+            report("Verified Android foreground microphone start, cancel and reopen");
             verifyVirtualMicrophone(target);
             report("Verified active Android microphone transcribed the public Mandarin speech fixture");
             result.putString("stream", "\nVerified synthetic Chinese replay HUD OCR rejects the ordinary match clock"
