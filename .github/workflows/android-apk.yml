@@ -36,8 +36,9 @@ jobs:
           set -e
           command -v ffmpeg || { sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg; }
           mkdir -p app/src/androidTest/assets
-          ffmpeg -v error -y -f lavfi -i color=color=blue:size=320x180:rate=24:duration=3 \
-            -c:v libx264 -pix_fmt yuv420p -movflags +faststart app/src/androidTest/assets/replay-qa.mp4
+          ffmpeg -v error -y -f lavfi -i color=color=blue:size=320x180:rate=24:duration=15 \
+            -f lavfi -i 'aevalsrc=0.22*sin(2*PI*440*t)|0.04*sin(2*PI*880*t):s=48000:d=15' \
+            -shortest -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 96k -movflags +faststart app/src/androidTest/assets/replay-qa.mp4
       - name: Build debug APK
         run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Verify APK installation and open local replay on Android 15

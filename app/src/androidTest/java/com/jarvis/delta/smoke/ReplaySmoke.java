@@ -33,6 +33,16 @@ public final class ReplaySmoke extends Instrumentation {
             await("JARVIS  /  录屏复盘", false);
             pickFixture();
             awaitClock(false);
+            await("检查片段声音", true);
+            await("录屏音轨", false);
+            awaitMatch(t -> {
+                if (!t.contains("双声道 / 48000 Hz") || !t.contains("已读 12.00 秒") || !t.contains("不判断脚步")) return false;
+                java.util.regex.Matcher values = java.util.regex.Pattern
+                    .compile("声道 1：([0-9.]+)%.*声道 2：([0-9.]+)%").matcher(t);
+                return values.find() && Double.parseDouble(values.group(1)) > 2 * Double.parseDouble(values.group(2))
+                    && Double.parseDouble(values.group(2)) > 0.5;
+            }, false, "decoded separate stereo PCM channels");
+            await("返回", true);
             await("0.25 秒 →", true);
             awaitClock(true);
             await("添加当前时间标注", true);
@@ -70,6 +80,7 @@ public final class ReplaySmoke extends Instrumentation {
             await("倒计时已取消", false);
             await("00:00", false);
             result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker"
+                    + "\nVerified bounded replay stereo decode without inferring event type"
                     + "\nVerified manual summary separates audio and visible observations, and deduplicates same timestamp"
                     + "\nVerified visible countdown reminders at 30 and 20 seconds, expiration and cancellation\n");
             finish(Activity.RESULT_OK, result);

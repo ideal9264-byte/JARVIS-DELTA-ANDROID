@@ -29,6 +29,10 @@ public final class ReplayReviewActivity extends Activity {
     private static final int DARK = 0xff081421, CYAN = 0xff70e6ed, LIGHT = 0xffe9f5fc;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayList<Marker> markers = new ArrayList<>();
+    private final java.util.concurrent.ExecutorService audioWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> audioTask;
+    private int audioTicket;
+    private Button audioButton;
     private VideoView video;
     private TextView status;
     private LinearLayout timeline;
@@ -101,6 +105,7 @@ public final class ReplayReviewActivity extends Activity {
         root.addView(actions);
         addButton(actions, "添加当前时间标注", this::pickMarker);
         addButton(actions, "查看复盘摘要", this::showSummary);
+        audioButton = addButton(root, "检查片段声音", this::checkAudio);
         ScrollView events = new ScrollView(this);
         timeline = new LinearLayout(this);
         timeline.setOrientation(LinearLayout.VERTICAL);
@@ -115,6 +120,7 @@ public final class ReplayReviewActivity extends Activity {
     @Override protected void onResume() { super.onResume(); main.post(tick); }
     @Override protected void onPause() {
         main.removeCallbacks(tick);
+        stopAudioCheck();
         if (ready) { position = currentPosition(); video.pause(); }
         super.onPause();
     }
@@ -124,6 +130,7 @@ public final class ReplayReviewActivity extends Activity {
     }
     @Override protected void onDestroy() {
         main.removeCallbacks(tick);
+        audioWorker.shutdownNow();
         if (video != null) video.stopPlayback();
         super.onDestroy();
     }
@@ -151,6 +158,7 @@ public final class ReplayReviewActivity extends Activity {
         open(next);
     }
     private void open(Uri input) {
+        stopAudioCheck();
         clip = input;
         ready = false;
         markers.clear();
@@ -198,6 +206,60 @@ public final class ReplayReviewActivity extends Activity {
                 saveMarkers();
                 drawMarkers();
             }).setNegativeButton("取消", null).show();
+    }
+
+    private void stopAudioCheck() {
+        audioTicket++;
+        if (audioTask != null) audioTask.cancel(true);
+        audioTask = null;
+        if (audioButton != null) {
+            audioButton.setText("检查片段声音");
+            audioButton.setEnabled(true);
+        }
+    }
+
+    private void checkAudio() {
+        if (!ready || clip == null) {
+            android.widget.Toast.makeText(this, "先选择录屏", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int positionMs = currentPosition();
+        video.pause();
+        seek(positionMs);
+        final Uri input = clip;
+        final int request = ++audioTicket;
+        audioButton.setText("正在检查…");
+        audioButton.setEnabled(false);
+        audioTask = audioWorker.submit(() -> {
+            String detail;
+            try {
+                ReplayAudioProbe.Result audio = ReplayAudioProbe.read(getApplicationContext(), input, positionMs * 1000L);
+                if (audio == null) detail = "这段录屏没有音轨。";
+                else if (audio.frames == 0) detail = "这里没有可读取的声音，向前跳转再试。";
+                else {
+                    String channels = audio.channels == 1 ? "单声道"
+                            : (audio.channels == 2 ? "双声道" : audio.channels + " 声道");
+                    String levels = audio.channels == 1 ? String.format(Locale.ROOT, "声音幅度：%.1f%%", audio.leftRms * 100)
+                            : String.format(Locale.ROOT, "声道 1：%.1f%%  ·  声道 2：%.1f%%",
+                                audio.leftRms * 100, audio.rightRms * 100);
+                    detail = String.format(Locale.ROOT, "从 %s 开始 · 已读 %.2f 秒 · %s / %d Hz\n%s\n\n"
+                            + "只检查本机录屏的声音信号，不判断脚步、枪声或方位。",
+                            clock(positionMs), (double) audio.frames / audio.rate, channels, audio.rate, levels);
+                }
+            } catch (InterruptedException cancelled) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (java.io.IOException | RuntimeException error) {
+                detail = "这段录屏的音轨暂时读不了。请试用另一段本地录屏。";
+            }
+            final String result = detail;
+            main.post(() -> {
+                if (request != audioTicket || isFinishing() || isDestroyed()) return;
+                stopAudioCheck();
+                new android.app.AlertDialog.Builder(this).setTitle("录屏音轨")
+                    .setMessage(result).setPositiveButton("返回", null).show();
+            });
+        });
     }
 
     private void showSummary() {
@@ -256,11 +318,12 @@ public final class ReplayReviewActivity extends Activity {
     private TextView label(String s, int size, int color) {
         TextView view = new TextView(this); view.setText(s); view.setTextSize(size); view.setTextColor(color); return view;
     }
-    private void addButton(LinearLayout box, String text, Runnable action) {
+    private Button addButton(LinearLayout box, String text, Runnable action) {
         Button b = new Button(this); b.setText(text); b.setAllCaps(false); b.setOnClickListener(v -> action.run());
         boolean horizontal = box.getOrientation() == LinearLayout.HORIZONTAL;
         box.addView(b, new LinearLayout.LayoutParams(horizontal ? 0 : ViewGroup.LayoutParams.MATCH_PARENT,
                ViewGroup.LayoutParams.WRAP_CONTENT, horizontal ? 1 : 0));
+        return b;
     }
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
     private static String clock(int ms) {
