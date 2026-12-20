@@ -212,16 +212,18 @@ public final class ReplayReviewActivity extends Activity {
             int foundAt = -1;
             int frames = 0, lastReadAt = 0;
             final long until = android.os.SystemClock.elapsedRealtime() + 45_000;
-            try (android.media.MediaMetadataRetriever media = new android.media.MediaMetadataRetriever();
-                 com.google.mlkit.vision.text.TextRecognizer recognizer =
+            android.media.MediaMetadataRetriever media = new android.media.MediaMetadataRetriever();
+            try (com.google.mlkit.vision.text.TextRecognizer recognizer =
                     com.google.mlkit.vision.text.TextRecognition.getClient(
                         new com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions.Builder().build())) {
                 media.setDataSource(getApplicationContext(), source);
                 ExtractionCueTracker tracker = new ExtractionCueTracker();
                 for (int at = 0; at < end && android.os.SystemClock.elapsedRealtime() < until; at += CUE_STEP_MS) {
                     if (Thread.currentThread().isInterrupted()) return;
-                    android.graphics.Bitmap frame = media.getScaledFrameAtTime(at * 1000L,
-                            android.media.MediaMetadataRetriever.OPTION_CLOSEST, 960, 540);
+                    android.graphics.Bitmap frame = android.os.Build.VERSION.SDK_INT >= 27
+                            ? media.getScaledFrameAtTime(at * 1000L,
+                                android.media.MediaMetadataRetriever.OPTION_CLOSEST, 960, 540)
+                            : media.getFrameAtTime(at * 1000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST);
                     int reading = -1;
                     if (frame != null) {
                         // Do not recycle while ML Kit may still own the frame after a timeout.
@@ -246,6 +248,8 @@ public final class ReplayReviewActivity extends Activity {
                 return;
             } catch (Exception unavailable) {
                 label = "录屏画面暂时无法自动检查；仍可手动复盘。";
+            } finally {
+                try { media.release(); } catch (Exception ignored) { /* Already stopped. */ }
             }
             final String result = label;
             final int timestamp = foundAt;
