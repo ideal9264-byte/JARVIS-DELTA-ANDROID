@@ -15,14 +15,16 @@ import org.vosk.Recognizer;
 final class OfflineMandarinSmoke {
     private static final int SAMPLE_RATE = 16000;
 
-    static String run(Context context) throws Exception {
-        File cache = new File(context.getCacheDir(), "mandarin-smoke-" + android.os.Process.myPid());
-        if (!cache.mkdirs() && !cache.isDirectory()) throw new IOException("Cannot create test model directory");
+    static String run(Context testAssets, Context target) throws Exception {
+        // Instrumentation runs under the target app UID. The test assets are
+        // readable, but only the target app's private cache is writable.
+        File cache = java.nio.file.Files.createTempDirectory(
+                target.getCacheDir().toPath(), "mandarin-smoke-").toFile();
         try {
-            expandFixture(context, cache);
+            expandFixture(testAssets, cache);
             try (Model model = new Model(new File(cache, "vosk-model-small-cn-0.22").getPath());
                  Recognizer speech = new Recognizer(model, SAMPLE_RATE)) {
-                String transcript = recognized(context, speech, "replay-voice-qa.pcm");
+                String transcript = recognized(testAssets, speech, "replay-voice-qa.pcm");
                 String normalized = transcript.replace("9", "九").replace("5", "五").replaceAll("[。！？，、.!,?]", "");
                 if (!normalized.equals("开放时间早上九点至下午五点"))
                     throw new AssertionError("Native Mandarin decode differs from the spoken fixture: " + transcript);

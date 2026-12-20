@@ -71,7 +71,7 @@ public final class ReplaySmoke extends Instrumentation {
             await("取消倒计时", true);
             await("倒计时已取消", false);
             await("00:00", false);
-            String mandarin = OfflineMandarinSmoke.run(getContext());
+            String mandarin = OfflineMandarinSmoke.run(getContext(), target);
             result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker"
                     + "\nVerified bounded replay stereo decode without inferring event type"
                     + "\nVerified manual summary separates audio and visible observations, and deduplicates same timestamp"
