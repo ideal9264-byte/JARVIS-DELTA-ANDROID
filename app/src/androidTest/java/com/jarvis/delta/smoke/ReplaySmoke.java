@@ -37,6 +37,9 @@ public final class ReplaySmoke extends Instrumentation {
             await("JARVIS  /  录屏复盘", false);
             pickFixture();
             awaitClock(false);
+            awaitMatch(t -> t.equals("正在本机检查录屏开头的撤离提示…")
+                || t.contains("未发现可确认的撤离倒计时"), false, "automatic local replay scan started without another tap");
+            report("Verified importing a local video automatically starts the extraction frame scan");
             verifyStereoAt("00:00.00");
             await("0.25 秒 →", true);
             awaitClock(true);
