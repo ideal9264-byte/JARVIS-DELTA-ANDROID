@@ -24,7 +24,9 @@ public final class ReplaySmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ExtractionCueSmoke.run();
+            report("Verified automatic extraction cue confirmation, deduplication and cancellation");
             ReplayHudOcrSmoke.run();
+            report("Verified synthetic Chinese replay HUD OCR rejects the ordinary match clock");
             Context target = getTargetContext();
             asset = publishFixture(target);
             Intent home = target.getPackageManager().getLaunchIntentForPackage(target.getPackageName());
@@ -73,7 +75,9 @@ public final class ReplaySmoke extends Instrumentation {
             await("取消倒计时", true);
             await("倒计时已取消", false);
             await("00:00", false);
+            report("Verified replay integration and manual countdown before audio tests");
             String mandarin = OfflineMandarinSmoke.run(getContext(), target);
+            report("Verified Android offline Mandarin fixture and silence: " + mandarin);
             getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
             await("离线语音内测", true);
             await("开始说话", true);
@@ -87,6 +91,7 @@ public final class ReplaySmoke extends Instrumentation {
             await("离线中文语音内测", false);
             await("开始说话", false);
             verifyVirtualMicrophone(target);
+            report("Verified active Android microphone transcribed the public Mandarin speech fixture");
             result.putString("stream", "\nVerified synthetic Chinese replay HUD OCR rejects the ordinary match clock"
                     + "\nVerified automatic extraction cue confirmation, deduplication and cancellation"
                     + "\nVerified Android replay import, seek, create marker and reopen marker"
@@ -105,6 +110,13 @@ public final class ReplaySmoke extends Instrumentation {
         } finally {
             if (asset != null) getTargetContext().getContentResolver().delete(asset, null, null);
         }
+    }
+
+    /** Report independent checks as they finish, even if a later check fails. */
+    private void report(String message) {
+        Bundle milestone = new Bundle();
+        milestone.putString("stream", "\n" + message + "\n");
+        sendStatus(1, milestone);
     }
 
     private void verifyVirtualMicrophone(Context target) throws Exception {
