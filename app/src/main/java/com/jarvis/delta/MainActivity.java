@@ -133,6 +133,12 @@ public class MainActivity extends Activity {
         Button timer = actionButton("手动撤离倒计时", Color.rgb(17, 60, 74));
         timer.setOnClickListener(v -> startActivity(new Intent(this, ExtractionTimerActivity.class)));
         page.addView(timer, new LinearLayout.LayoutParams(-1, dp(54)));
+        if ((getApplicationInfo().flags & android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            Button voiceLab = actionButton("离线语音内测", Color.rgb(17, 60, 74));
+            voiceLab.setOnClickListener(v -> startActivity(new Intent().setClassName(
+                getPackageName(), "com.jarvis.delta.VoiceCheckActivity")));
+            page.addView(voiceLab, new LinearLayout.LayoutParams(-1, dp(54)));
+        }
 
         status = label("系统待命。你可以输入文字，或点击语音指令。", 13, Color.WHITE);
         status.setPadding(dp(13), dp(12), dp(13), dp(12));

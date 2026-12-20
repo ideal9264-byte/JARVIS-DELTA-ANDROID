@@ -78,13 +78,14 @@ with ZipFile("app/build/outputs/apk/debug/app-debug.apk") as target:
     for abi in ("x86_64", "arm64-v8a"):
         for lib in ("libjnidispatch.so", "libvosk.so"):
             assert f"lib/{abi}/{lib}" in names, f"Internal target missing {abi}/{lib}"
-    assert "assets/replay-cn-model.zip" not in names and "assets/replay-voice-qa.pcm" not in names
+    assert "assets/replay-cn-model.zip" in names and "assets/replay-voice-qa.pcm" not in names
 with ZipFile("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk") as test:
     names = set(test.namelist())
     assert "assets/replay-cn-model.zip" in names and "assets/replay-voice-qa.pcm" in names
-print("Verified Mandarin engine ABI packaging and test-only asset scope")
+print("Verified debug Mandarin engine and model packaging; speech fixture is test-only")
 PY
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell pm grant com.jarvis.delta android.permission.RECORD_AUDIO
 adb shell am instrument -w -r com.jarvis.delta.test/com.jarvis.delta.smoke.ReplaySmoke \
   | tr -d '\r' | tee build/tactical-smoke/replay-integration.txt
 adb logcat -d -s JarvisReplayAudio:W | tee build/tactical-smoke/audio-diagnostics.txt
@@ -93,3 +94,4 @@ grep -Fxq 'INSTRUMENTATION_CODE: -1' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified visible countdown reminders at 30 and 20 seconds, expiration and cancellation' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified bounded replay stereo decode without inferring event type' build/tactical-smoke/replay-integration.txt
 grep -Fq 'Verified Android offline Mandarin fixture and silence:' build/tactical-smoke/replay-integration.txt
+grep -Fxq 'Verified Android foreground microphone start, cancel and reopen' build/tactical-smoke/replay-integration.txt

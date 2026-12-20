@@ -12,3 +12,5 @@ tar -xjOf "$work/fixture.tar.bz2" "$fixture/test_wavs/zh.wav" > "$work/zh.wav"
 printf '%s  %s\n' 'b77f1794fe374a0ba1ee1dc458bfaf9349496cbbfc32780c50ba3c5a7ad8e373' "$work/zh.wav" | sha256sum --check -
 ffmpeg -v error -y -i "$work/zh.wav" -f s16le -ar 16000 -ac 1 "$asset/replay-voice-qa.pcm"
 cp "$work/model.zip" "$asset/replay-cn-model.zip"
+mkdir -p app/src/debug/assets
+cp "$work/model.zip" app/src/debug/assets/replay-cn-model.zip
