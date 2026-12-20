@@ -24,6 +24,8 @@ public final class ReplayReviewActivity extends Activity {
     private static final int OPEN_VIDEO = 68;
     private static final String PREFS = "replay_review";
     private static final int MAX_EVENTS = 200;
+    private static final String[] EVENT_TYPES = {"听见脚步", "听见枪声", "可见队友", "可见剩余弹量",
+        "可见击倒或结算", "待复核", "其他观察"};
     private static final int DARK = 0xff081421, CYAN = 0xff70e6ed, LIGHT = 0xffe9f5fc;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ArrayList<Marker> markers = new ArrayList<>();
@@ -95,7 +97,10 @@ public final class ReplayReviewActivity extends Activity {
         });
         addButton(controls, "← 0.25 秒", () -> step(-250));
         addButton(controls, "0.25 秒 →", () -> step(250));
-        addButton(root, "添加当前时间标注", this::pickMarker);
+        LinearLayout actions = new LinearLayout(this);
+        root.addView(actions);
+        addButton(actions, "添加当前时间标注", this::pickMarker);
+        addButton(actions, "查看复盘摘要", this::showSummary);
         ScrollView events = new ScrollView(this);
         timeline = new LinearLayout(this);
         timeline.setOrientation(LinearLayout.VERTICAL);
@@ -180,10 +185,48 @@ public final class ReplayReviewActivity extends Activity {
         final int at = currentPosition();
         video.pause();
         seek(at);
-        final String[] types = {"听见脚步", "听见枪声", "可见队友", "可见剩余弹量", "可见击倒或结算", "其他观察"};
         new android.app.AlertDialog.Builder(this).setTitle("记录 " + clock(at))
-            .setItems(types, (dialog, index) -> { markers.add(new Marker(at, types[index])); saveMarkers(); drawMarkers(); })
-            .setNegativeButton("取消", null).show();
+            .setItems(EVENT_TYPES, (dialog, index) -> {
+                String type = EVENT_TYPES[index];
+                for (Marker previous : markers) {
+                    if (previous.position == at && previous.type.equals(type)) {
+                        android.widget.Toast.makeText(this, "同一时间已有这类标注", android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                }
+                markers.add(new Marker(at, type));
+                saveMarkers();
+                drawMarkers();
+            }).setNegativeButton("取消", null).show();
+    }
+
+    private void showSummary() {
+        if (!ready) {
+            android.widget.Toast.makeText(this, "先选择录屏", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (video.isPlaying()) {
+            int at = video.getCurrentPosition();
+            video.pause();
+            seek(at);
+        }
+        int audible = 0, visible = 0, review = 0;
+        java.util.Set<String> unique = new java.util.HashSet<>();
+        for (Marker marker : markers) {
+            String fingerprint = marker.position + ":" + marker.type;
+            if (!unique.add(fingerprint)) continue;
+            switch (marker.type) {
+                case "听见脚步": case "听见枪声": audible++; break;
+                case "可见队友": case "可见剩余弹量": case "可见击倒或结算": visible++; break;
+                default: review++; break;
+            }
+        }
+        String summary = String.format(Locale.ROOT,
+                "声音标注：%d 条\n画面标注：%d 条\n待复核或其他：%d 条\n\n"
+                + "仅统计你的标注，不是自动识别结果，也不代表对局人数、开枪次数或击倒人数。",
+                audible, visible, review);
+        new android.app.AlertDialog.Builder(this).setTitle("本段录屏摘要")
+            .setMessage(summary).setPositiveButton("返回时间轴", null).show();
     }
     private void saveMarkers() {
         JSONArray data = new JSONArray();

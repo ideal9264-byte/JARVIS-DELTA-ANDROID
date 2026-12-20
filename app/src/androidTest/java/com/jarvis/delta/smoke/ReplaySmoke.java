@@ -38,6 +38,15 @@ public final class ReplaySmoke extends Instrumentation {
             await("添加当前时间标注", true);
             await(category, true);
             String tagged = awaitMarker();
+            await("添加当前时间标注", true);
+            await(category, true);
+            await("添加当前时间标注", true);
+            await("可见队友", true);
+            await("查看复盘摘要", true);
+            await("本段录屏摘要", false);
+            awaitMatch(t -> t.contains("声音标注：1 条") && t.contains("画面标注：1 条")
+                && t.contains("不代表对局人数"), false, "evidence categories and uncertainty");
+            await("返回时间轴", true);
             await(tagged, true);
             awaitClock(true);
             getUiAutomation().performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK);
@@ -61,6 +70,7 @@ public final class ReplaySmoke extends Instrumentation {
             await("倒计时已取消", false);
             await("00:00", false);
             result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker"
+                    + "\nVerified manual summary separates audio and visible observations, and deduplicates same timestamp"
                     + "\nVerified visible countdown reminders at 30 and 20 seconds, expiration and cancellation\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
