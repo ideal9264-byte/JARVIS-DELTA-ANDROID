@@ -79,3 +79,4 @@ grep -Fxq 'Verified Android replay import, seek, create marker and reopen marker
 grep -Fxq 'INSTRUMENTATION_CODE: -1' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified visible countdown reminders at 30 and 20 seconds, expiration and cancellation' build/tactical-smoke/replay-integration.txt
 grep -Fxq 'Verified bounded replay stereo decode without inferring event type' build/tactical-smoke/replay-integration.txt
+grep -Fq 'Verified Android offline Mandarin fixture and silence:' build/tactical-smoke/replay-integration.txt

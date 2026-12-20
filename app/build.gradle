@@ -20,3 +20,10 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 }
+
+dependencies {
+    // Proof of offline Mandarin decoding for the emulator only. Do not add
+    // the engine or model to the distributable APK before route/lifecycle QA.
+    androidTestImplementation 'net.java.dev.jna:jna:5.18.1@aar'
+    androidTestImplementation 'com.alphacephei:vosk-android:0.3.75@aar'
+}

@@ -71,10 +71,12 @@ public final class ReplaySmoke extends Instrumentation {
             await("取消倒计时", true);
             await("倒计时已取消", false);
             await("00:00", false);
+            String mandarin = OfflineMandarinSmoke.run(getContext());
             result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker"
                     + "\nVerified bounded replay stereo decode without inferring event type"
                     + "\nVerified manual summary separates audio and visible observations, and deduplicates same timestamp"
-                    + "\nVerified visible countdown reminders at 30 and 20 seconds, expiration and cancellation\n");
+                    + "\nVerified visible countdown reminders at 30 and 20 seconds, expiration and cancellation"
+                    + "\nVerified Android offline Mandarin fixture and silence: " + mandarin + "\n");
             finish(Activity.RESULT_OK, result);
         } catch (Throwable error) {
             java.io.StringWriter detail = new java.io.StringWriter();
