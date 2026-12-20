@@ -22,8 +22,9 @@ android {
 }
 
 dependencies {
-    // Proof of offline Mandarin decoding for the emulator only. Do not add
-    // the engine or model to the distributable APK before route/lifecycle QA.
-    androidTestImplementation 'net.java.dev.jna:jna:5.18.1@aar'
-    androidTestImplementation 'com.alphacephei:vosk-android:0.3.75@aar'
+    // Instrumentation runs inside the target app, so Android's native
+    // namespace must find the engine in that target APK. Keep these in debug
+    // only; the prepared model and audio remain in the test APK alone.
+    debugImplementation 'net.java.dev.jna:jna:5.18.1@aar'
+    debugImplementation 'com.alphacephei:vosk-android:0.3.75@aar'
 }

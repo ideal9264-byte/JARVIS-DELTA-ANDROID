@@ -71,6 +71,19 @@ PY
 
 # After the physical screen check, verify real import and marker persistence
 # using a generated test video and the standard document result contract.
+python3 - <<'PY'
+from zipfile import ZipFile
+with ZipFile("app/build/outputs/apk/debug/app-debug.apk") as target:
+    names = set(target.namelist())
+    for abi in ("x86_64", "arm64-v8a"):
+        for lib in ("libjnidispatch.so", "libvosk.so"):
+            assert f"lib/{abi}/{lib}" in names, f"Internal target missing {abi}/{lib}"
+    assert "assets/replay-cn-model.zip" not in names and "assets/replay-voice-qa.pcm" not in names
+with ZipFile("app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk") as test:
+    names = set(test.namelist())
+    assert "assets/replay-cn-model.zip" in names and "assets/replay-voice-qa.pcm" in names
+print("Verified Mandarin engine ABI packaging and test-only asset scope")
+PY
 adb install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 adb shell am instrument -w -r com.jarvis.delta.test/com.jarvis.delta.smoke.ReplaySmoke \
   | tr -d '\r' | tee build/tactical-smoke/replay-integration.txt
