@@ -138,6 +138,10 @@ public final class VoiceCheckActivity extends Activity {
         AudioRecord mic = null;
         short[] pcm = new short[2048];
         String finalText = "", failed = null;
+        long captureMs = 0, largestReadGapMs = 0;
+        int sampleCount = 0;
+        int[] signalBySecond = new int[13];
+        long[] levelsBySecond = new long[13];
         try {
             File path = preparedModel(current);
             if (stopped(current)) return;
@@ -157,14 +161,27 @@ public final class VoiceCheckActivity extends Activity {
                         finish.setEnabled(true);
                     }
                 });
-                long limit = SystemClock.elapsedRealtime() + 12_000;
+                long captureStart = SystemClock.elapsedRealtime();
+                long lastRead = captureStart;
+                long limit = captureStart + 12_000;
                 StringBuilder transcript = new StringBuilder();
                 while (!stopped(current) && !current.finish && SystemClock.elapsedRealtime() < limit) {
                     int read = mic.read(pcm, 0, pcm.length, AudioRecord.READ_NON_BLOCKING);
                     if (read < 0) throw new IOException("Microphone read failed");
                     if (read == 0) { SystemClock.sleep(18); continue; }
+                    long now = SystemClock.elapsedRealtime();
+                    largestReadGapMs = Math.max(largestReadGapMs, now - lastRead);
+                    lastRead = now;
+                    int second = (int) Math.min(12, (now - captureStart) / 1000);
+                    sampleCount += read;
+                    for (int i = 0; i < read; i++) {
+                        int amplitude = Math.abs((int) pcm[i]);
+                        if (amplitude >= 128) signalBySecond[second]++;
+                        levelsBySecond[second] += amplitude;
+                    }
                     if (rec.acceptWaveForm(pcm, read)) transcript.append(text(rec.getResult()));
                 }
+                captureMs = SystemClock.elapsedRealtime() - captureStart;
                 mic.stop(); // Close the mic before emitting any reply or callback.
                 if (stopped(current)) return;
                 finalText = transcript.append(text(rec.getFinalResult())).toString();
@@ -175,6 +192,14 @@ public final class VoiceCheckActivity extends Activity {
         } finally {
             if (mic != null) mic.release();
             Arrays.fill(pcm, (short) 0);
+            // The handshake file is written only by instrumentation for the public fixture.
+            // Report aggregate capture metrics, never PCM or recognized words.
+            if (new File(getNoBackupFilesDir(), "replay-qa-voice-ready").isFile()) {
+                android.util.Log.w("JarvisLocalVoice", "QA microphone durationMs=" + captureMs
+                        + " samples=" + sampleCount + " largestReadGapMs=" + largestReadGapMs
+                        + " signalSamplesPerSecond=" + Arrays.toString(signalBySecond)
+                        + " amplitudeSumsPerSecond=" + Arrays.toString(levelsBySecond));
+            }
         }
         final String words = finalText, problem = failed;
         runOnUiThread(() -> {
