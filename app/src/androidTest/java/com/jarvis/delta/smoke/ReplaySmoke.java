@@ -23,6 +23,7 @@ public final class ReplaySmoke extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            ExtractionCueSmoke.run();
             Context target = getTargetContext();
             asset = publishFixture(target);
             Intent home = target.getPackageManager().getLaunchIntentForPackage(target.getPackageName());
@@ -85,7 +86,8 @@ public final class ReplaySmoke extends Instrumentation {
             await("离线中文语音内测", false);
             await("开始说话", false);
             verifyVirtualMicrophone(target);
-            result.putString("stream", "\nVerified Android replay import, seek, create marker and reopen marker"
+            result.putString("stream", "\nVerified automatic extraction cue confirmation, deduplication and cancellation"
+                    + "\nVerified Android replay import, seek, create marker and reopen marker"
                     + "\nVerified bounded replay stereo decode without inferring event type"
                     + "\nVerified manual summary separates audio and visible observations, and deduplicates same timestamp"
                     + "\nVerified visible countdown reminders at 30 and 20 seconds, expiration and cancellation"
