@@ -151,7 +151,20 @@ public final class ReplaySmoke extends Instrumentation {
             if (text != null) return text;
             SystemClock.sleep(125);
         } while (SystemClock.uptimeMillis() < end);
-        throw new AssertionError("Missing " + expected);
+        StringBuilder shown = new StringBuilder();
+        dumpVisible(getUiAutomation().getRootInActiveWindow(), shown);
+        throw new AssertionError("Missing " + expected + "; displayed: " + shown);
+    }
+
+    private void dumpVisible(AccessibilityNodeInfo node, StringBuilder shown) {
+        if (node == null) return;
+        try {
+            if (shown.length() >= 1300) return;
+            if (node.isVisibleToUser() && node.getText() != null)
+                shown.append(" [").append(node.getText()).append("]");
+            for (int i = 0; i < node.getChildCount() && shown.length() < 1300; i++)
+                dumpVisible(node.getChild(i), shown);
+        } finally { node.recycle(); }
     }
 
     private String search(AccessibilityNodeInfo node, java.util.function.Predicate<String> criterion, boolean click) {

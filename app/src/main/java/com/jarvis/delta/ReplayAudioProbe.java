@@ -63,7 +63,10 @@ final class ReplayAudioProbe {
                         if (input == null) throw new IOException("No audio input buffer");
                         input.clear();
                         long time = source.getSampleTime();
-                        int size = (time < 0 || time > endUs) ? -1 : source.readSampleData(input, 0);
+                        // AAC can begin with a negative codec-priming timestamp. EOS is the
+                        // absence of a selected sample, not the sign of its timestamp.
+                        int size = (source.getSampleTrackIndex() < 0 || time > endUs)
+                                ? -1 : source.readSampleData(input, 0);
                         if (size < 0) {
                             codec.queueInputBuffer(index, 0, 0, Math.max(0, time), MediaCodec.BUFFER_FLAG_END_OF_STREAM);
                             inputDone = true;

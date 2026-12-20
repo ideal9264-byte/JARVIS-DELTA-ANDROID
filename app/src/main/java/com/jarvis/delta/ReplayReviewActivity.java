@@ -250,6 +250,7 @@ public final class ReplayReviewActivity extends Activity {
                 Thread.currentThread().interrupt();
                 return;
             } catch (java.io.IOException | RuntimeException error) {
+                android.util.Log.w("JarvisReplayAudio", "Bounded replay decode failed: " + error.getClass().getSimpleName());
                 detail = "这段录屏的音轨暂时读不了。请试用另一段本地录屏。";
             }
             final String result = detail;
