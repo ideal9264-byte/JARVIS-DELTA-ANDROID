@@ -11,15 +11,18 @@ import com.google.mlkit.vision.text.TextRecognition;
 import com.google.mlkit.vision.text.TextRecognizer;
 import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions;
 import com.jarvis.delta.ExtractionCueTracker;
+import com.jarvis.delta.ReplayReviewActivity;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** UI-free Android instrumentation on drawn practice frames, not captured game footage. */
 final class ReplayHudOcrSmoke {
-    private static final Pattern TIMER = Pattern.compile("撤离倒计时[：:]?([0-9]{1,2})[:：]([0-5][0-9])");
 
     static void run() throws Exception {
+        if (ReplayReviewActivity.extractionSeconds("撤离倒计时\n00:35") != -1
+            || ReplayReviewActivity.extractionSeconds("撤离倒计时 00:35\n撤离倒计时 00:50") != -1
+            || ReplayReviewActivity.extractionSeconds("撤离倒计时 ００：３５") != 35) {
+            throw new AssertionError("Local OCR parser accepted an ambiguous reading or rejected a full-width clock");
+        }
         try (TextRecognizer ocr = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
             ExtractionCueTracker tracked = new ExtractionCueTracker();
             int ordinary = read(ocr, "对局剩余时间", "00:35");
@@ -47,16 +50,13 @@ final class ReplayHudOcrSmoke {
             canvas.drawText(title + "  " + timer, 52, 155, paint);
             String recognized = Tasks.await(ocr.process(InputImage.fromBitmap(frame, 0)), 20, TimeUnit.SECONDS).getText();
             String observed = recognized.replaceAll("\\s+", "");
-            Matcher match = TIMER.matcher(observed);
-            if (!match.find()) {
-                if (title.equals("撤离倒计时"))
-                    throw new AssertionError("Synthetic extraction frame text: " + recognized);
-                if (!observed.contains("00:35") && !observed.contains("00：35"))
-                    throw new AssertionError("Negative frame clock wasn't actually recognized: " + recognized);
-                return -1;
-            }
-            int total = Integer.parseInt(match.group(1)) * 60 + Integer.parseInt(match.group(2));
-            return total >= 1 && total <= 600 ? total : -1;
+            int seconds = ReplayReviewActivity.extractionSeconds(recognized);
+            if (seconds < 0 && title.equals("撤离倒计时"))
+                throw new AssertionError("Synthetic extraction frame text: " + recognized);
+            if (seconds < 0 && !title.equals("撤离倒计时")
+                && !observed.contains("00:35") && !observed.contains("00：35"))
+                throw new AssertionError("Negative frame clock wasn't actually recognized: " + recognized);
+            return seconds;
         } finally { frame.recycle(); }
     }
 }
