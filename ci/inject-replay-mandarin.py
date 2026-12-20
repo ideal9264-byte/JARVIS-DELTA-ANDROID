@@ -25,19 +25,27 @@ if not token:
     raise RuntimeError("Authenticated emulator discovery record not found")
 
 def packets():
+    # Use sample-clock pacing. Sleeping a full chunk after each gRPC send
+    # accumulates transport/scheduler time as a gap in the virtual microphone.
     with wave.open(wav, "rb") as audio:
         if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (1, 2, 16000):
             raise ValueError("Expected 16 kHz mono PCM16")
         fmt = pb.AudioFormat(samplingRate=16000, channels=0, format=1, mode=0)
-        for _ in range(lead_frames):
-            yield pb.AudioPacket(format=fmt, audio=b"\x00" * 3200)
-            time.sleep(0.1)
-        while data := audio.readframes(1600):
-            yield pb.AudioPacket(format=fmt, audio=data)
-            time.sleep(len(data) / 32000)
-        for _ in range(8):
-            yield pb.AudioPacket(format=fmt, audio=b"\x00" * 3200)
-            time.sleep(0.1)
+        packet_frames = 320  # 20 ms
+        packet_bytes = packet_frames * 2
+        content = b"\x00" * (16000 * 2 * lead_frames // 10)
+        content += audio.readframes(audio.getnframes())
+        content += b"\x00" * (16000 * 2)
+        started = time.monotonic()
+        late_ms = []
+        for offset in range(0, len(content), packet_bytes):
+            when = started + offset / 32000
+            delay = when - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            late_ms.append(max(0, (time.monotonic() - when) * 1000))
+            yield pb.AudioPacket(format=fmt, audio=content[offset:offset + packet_bytes])
+        print(f"Injected {len(content) // 2} samples; worst packet delay {max(late_ms):.1f} ms")
 
 with grpc.insecure_channel("127.0.0.1:8554") as channel:
     rpc.EmulatorControllerStub(channel).injectAudio(
