@@ -29,5 +29,5 @@ dependencies {
     debugImplementation 'com.alphacephei:vosk-android:0.3.75@aar'
 }
 
-// Internal OCR QA only; no automatic recognition is exposed in the release.
-dependencies { debugImplementation 'com.google.mlkit:text-recognition-chinese:16.0.1' }
+// Bundled on-device OCR, limited to saved replays chosen by the user.
+dependencies { implementation 'com.google.mlkit:text-recognition-chinese:16.0.1' }
