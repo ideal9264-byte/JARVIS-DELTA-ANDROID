@@ -33,18 +33,10 @@ public final class ReplaySmoke extends Instrumentation {
             await("JARVIS  /  录屏复盘", false);
             pickFixture();
             awaitClock(false);
-            await("检查片段声音", true);
-            await("录屏音轨", false);
-            awaitMatch(t -> {
-                if (!t.contains("双声道 / 48000 Hz") || !t.contains("已读 12.00 秒") || !t.contains("不判断脚步")) return false;
-                java.util.regex.Matcher values = java.util.regex.Pattern
-                    .compile("声道 1：([0-9.]+)%.*声道 2：([0-9.]+)%").matcher(t);
-                return values.find() && Double.parseDouble(values.group(1)) > 2 * Double.parseDouble(values.group(2))
-                    && Double.parseDouble(values.group(2)) > 0.5;
-            }, false, "decoded separate stereo PCM channels");
-            await("返回", true);
+            verifyStereoAt("00:00.00");
             await("0.25 秒 →", true);
             awaitClock(true);
+            verifyStereoAt("00:00.25");
             await("添加当前时间标注", true);
             await(category, true);
             String tagged = awaitMarker();
@@ -133,6 +125,27 @@ public final class ReplaySmoke extends Instrumentation {
 
     private void await(String label, boolean click) {
         awaitMatch(text -> text.equals(label), click, label);
+    }
+
+    private void verifyStereoAt(String at) {
+        await("检查片段声音", true);
+        await("录屏音轨", false);
+        awaitMatch(t -> {
+            if (!t.startsWith("从 " + at + " 开始") ||
+                    !t.contains("双声道 / 48000 Hz") || !t.contains("不判断脚步")) return false;
+            java.util.regex.Matcher duration = java.util.regex.Pattern
+                .compile("已读 ([0-9.]+) 秒").matcher(t);
+            if (!duration.find()) return false;
+            double decodedSeconds = Double.parseDouble(duration.group(1));
+            // An AAC-LC access unit is 1024 frames (21.33ms here).
+            // Priming and seek can remove up to two packets at the boundary.
+            if (decodedSeconds < 11.95 || decodedSeconds > 12.0) return false;
+            java.util.regex.Matcher values = java.util.regex.Pattern
+                .compile("声道 1：([0-9.]+)%.*声道 2：([0-9.]+)%").matcher(t);
+            return values.find() && Double.parseDouble(values.group(1)) > 2 * Double.parseDouble(values.group(2))
+                && Double.parseDouble(values.group(2)) > 0.5;
+        }, false, "bounded stereo PCM at " + at);
+        await("返回", true);
     }
 
     private void awaitClock(boolean stepped) {

@@ -98,7 +98,8 @@ final class ReplayAudioProbe {
                             pcm.limit(info.offset + info.size).position(info.offset);
                             pcm.order(ByteOrder.nativeOrder());
                             int count = info.size / (bytes * channels);
-                            for (int frame = 0; frame < count; frame++) {
+                            long frameCap = WINDOW_US * rate / 1_000_000L;
+                            for (int frame = 0; frame < count && frames < frameCap; frame++) {
                                 long at = info.presentationTimeUs + frame * 1_000_000L / rate;
                                 int offset = info.offset + frame * bytes * channels;
                                 if (at < startUs || at >= endUs) continue;
