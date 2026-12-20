@@ -31,6 +31,12 @@ public final class ReplayReviewActivity extends Activity {
     private final ArrayList<Marker> markers = new ArrayList<>();
     private final java.util.concurrent.ExecutorService audioWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
     private java.util.concurrent.Future<?> audioTask;
+    private final java.util.concurrent.ExecutorService cueWorker = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private java.util.concurrent.Future<?> cueTask;
+    private int cueTicket;
+    private boolean foreground, cueFinished;
+    private TextView cueStatus;
+    private static final int CUE_WINDOW_MS = 30_000, CUE_STEP_MS = 1000;
     private int audioTicket;
     private Button audioButton;
     private VideoView video;
@@ -82,6 +88,7 @@ public final class ReplayReviewActivity extends Activity {
             ready = true;
             seek(position);
             video.pause();
+            startCueScan();
         });
         video.setOnCompletionListener(player -> { position = video.getDuration(); updateClock(); });
         video.setOnErrorListener((player, what, extra) -> {
@@ -91,6 +98,9 @@ public final class ReplayReviewActivity extends Activity {
         });
         status = label("请选择一段录屏", 14, CYAN);
         root.addView(status);
+        cueStatus = label("", 13, LIGHT);
+        cueStatus.setVisibility(android.view.View.GONE);
+        root.addView(cueStatus);
 
         LinearLayout controls = new LinearLayout(this);
         root.addView(controls);
@@ -117,9 +127,13 @@ public final class ReplayReviewActivity extends Activity {
         else drawMarkers();
     }
 
-    @Override protected void onResume() { super.onResume(); main.post(tick); }
+    @Override protected void onResume() {
+        super.onResume(); foreground = true; main.post(tick); startCueScan();
+    }
     @Override protected void onPause() {
         main.removeCallbacks(tick);
+        foreground = false;
+        stopCueScan();
         stopAudioCheck();
         if (ready) { position = currentPosition(); video.pause(); }
         super.onPause();
@@ -130,6 +144,8 @@ public final class ReplayReviewActivity extends Activity {
     }
     @Override protected void onDestroy() {
         main.removeCallbacks(tick);
+        stopCueScan();
+        cueWorker.shutdownNow();
         audioWorker.shutdownNow();
         if (video != null) video.stopPlayback();
         super.onDestroy();
@@ -159,6 +175,10 @@ public final class ReplayReviewActivity extends Activity {
     }
     private void open(Uri input) {
         stopAudioCheck();
+        stopCueScan();
+        cueFinished = false;
+        cueStatus.setVisibility(android.view.View.GONE);
+        cueStatus.setOnClickListener(null);
         clip = input;
         ready = false;
         markers.clear();
@@ -174,6 +194,91 @@ public final class ReplayReviewActivity extends Activity {
         video.setVideoURI(input);
         drawMarkers();
     }
+    private void stopCueScan() {
+        cueTicket++;
+        if (cueTask != null) cueTask.cancel(true);
+        cueTask = null;
+    }
+    private void startCueScan() {
+        if (!foreground || !ready || clip == null || cueTask != null || cueFinished) return;
+        final int end = Math.min(video.getDuration(), CUE_WINDOW_MS);
+        if (end < 2 * CUE_STEP_MS) return;
+        final Uri source = clip;
+        final int request = ++cueTicket;
+        cueStatus.setVisibility(android.view.View.VISIBLE);
+        cueStatus.setText("正在本机检查录屏开头的撤离提示…");
+        cueTask = cueWorker.submit(() -> {
+            String label;
+            int foundAt = -1;
+            int frames = 0, lastReadAt = 0;
+            final long until = android.os.SystemClock.elapsedRealtime() + 45_000;
+            try (android.media.MediaMetadataRetriever media = new android.media.MediaMetadataRetriever();
+                 com.google.mlkit.vision.text.TextRecognizer recognizer =
+                    com.google.mlkit.vision.text.TextRecognition.getClient(
+                        new com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions.Builder().build())) {
+                media.setDataSource(getApplicationContext(), source);
+                ExtractionCueTracker tracker = new ExtractionCueTracker();
+                for (int at = 0; at < end && android.os.SystemClock.elapsedRealtime() < until; at += CUE_STEP_MS) {
+                    if (Thread.currentThread().isInterrupted()) return;
+                    android.graphics.Bitmap frame = media.getScaledFrameAtTime(at * 1000L,
+                            android.media.MediaMetadataRetriever.OPTION_CLOSEST, 960, 540);
+                    int reading = -1;
+                    if (frame != null) {
+                        // Do not recycle while ML Kit may still own the frame after a timeout.
+                        com.google.mlkit.vision.text.Text ocr = com.google.android.gms.tasks.Tasks.await(
+                                recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(frame, 0)),
+                                8, java.util.concurrent.TimeUnit.SECONDS);
+                        frame.recycle();
+                        reading = extractionSeconds(ocr.getText());
+                        frames++;
+                        lastReadAt = at;
+                    }
+                    if (tracker.observe("local-replay", reading >= 0, reading, at) >= 0) {
+                        foundAt = at;
+                        break;
+                    }
+                }
+                if (foundAt >= 0) label = "检测到撤离倒计时 · " + clock(foundAt) + " · 点此复核";
+                else if (frames < 2) label = "未能读取足够画面，未判断撤离倒计时。";
+                else label = "已检查开头至 " + clock(lastReadAt) + "，未发现可确认的撤离倒计时。";
+            } catch (InterruptedException cancelled) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (Exception unavailable) {
+                label = "录屏画面暂时无法自动检查；仍可手动复盘。";
+            }
+            final String result = label;
+            final int timestamp = foundAt;
+            main.post(() -> {
+                if (request != cueTicket || !foreground || isDestroyed() || !source.equals(clip)) return;
+                cueTask = null;
+                cueFinished = true;
+                cueStatus.setText(result);
+                if (timestamp >= 0) cueStatus.setOnClickListener(v -> {
+                    if (ready) { video.pause(); seek(timestamp); }
+                });
+            });
+        });
+    }
+
+    // Require the explicit label and adjacent clock on the same OCR line. A naked match
+    // clock, unrelated text elsewhere on the frame, or multiple conflicting clocks cannot trigger.
+    private static final java.util.regex.Pattern EXTRACTION_CLOCK = java.util.regex.Pattern.compile(
+        "^撤离倒计时[:：]?([0-9]{1,2})[:：]([0-5][0-9])$");
+    public static int extractionSeconds(String text) {
+        int found = -1;
+        for (String raw : text.split("\\R")) {
+            String line = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC)
+                .replaceAll("[\\s\\p{Z}]+", "");
+            java.util.regex.Matcher match = EXTRACTION_CLOCK.matcher(line);
+            if (!match.matches()) continue;
+            int seconds = Integer.parseInt(match.group(1)) * 60 + Integer.parseInt(match.group(2));
+            if (seconds < 1 || seconds > 600 || (found >= 0 && found != seconds)) return -1;
+            found = seconds;
+        }
+        return found;
+    }
+
     private void step(int delta) {
         if (!ready) return;
         int target = currentPosition() + delta;
