@@ -24,6 +24,7 @@ public final class ReplaySmoke extends Instrumentation {
         Bundle result = new Bundle();
         try {
             ExtractionCueSmoke.run();
+            ReplayHudOcrSmoke.run();
             Context target = getTargetContext();
             asset = publishFixture(target);
             Intent home = target.getPackageManager().getLaunchIntentForPackage(target.getPackageName());
@@ -86,7 +87,8 @@ public final class ReplaySmoke extends Instrumentation {
             await("离线中文语音内测", false);
             await("开始说话", false);
             verifyVirtualMicrophone(target);
-            result.putString("stream", "\nVerified automatic extraction cue confirmation, deduplication and cancellation"
+            result.putString("stream", "\nVerified synthetic Chinese replay HUD OCR rejects the ordinary match clock"
+                    + "\nVerified automatic extraction cue confirmation, deduplication and cancellation"
                     + "\nVerified Android replay import, seek, create marker and reopen marker"
                     + "\nVerified bounded replay stereo decode without inferring event type"
                     + "\nVerified manual summary separates audio and visible observations, and deduplicates same timestamp"
