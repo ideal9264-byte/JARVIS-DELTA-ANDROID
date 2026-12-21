@@ -23,6 +23,14 @@ public final class ReplaySmoke extends Instrumentation {
     @Override public void onStart() {
         Bundle result = new Bundle();
         try {
+            if (com.jarvis.delta.ReplayReviewActivity.replayCueSampleAt(60_000, 0) != 45_000
+                || com.jarvis.delta.ReplayReviewActivity.replayCueSampleAt(60_000, 14) != 59_000
+                || com.jarvis.delta.ReplayReviewActivity.replayCueSampleAt(60_000, 15) != 0
+                || com.jarvis.delta.ReplayReviewActivity.replayCueSampleAt(60_000, 30) != -1
+                || com.jarvis.delta.ReplayReviewActivity.replayCueSampleAt(15_000, 14) != 14_000
+                || com.jarvis.delta.ReplayReviewActivity.replayCueSampleAt(15_000, 15) != -1) {
+                throw new AssertionError("Bounded replay sampling omitted the ending or exceeded its budget");
+            }
             ExtractionCueSmoke.run();
             report("Verified automatic extraction cue confirmation, deduplication and cancellation");
             ReplayHudOcrSmoke.run();
@@ -37,7 +45,7 @@ public final class ReplaySmoke extends Instrumentation {
             await("JARVIS  /  录屏复盘", false);
             pickFixture();
             awaitClock(false);
-            awaitMatch(t -> t.equals("正在本机检查录屏开头的撤离提示…")
+            awaitMatch(t -> t.equals("正在本机抽查录屏的撤离提示…")
                 || t.contains("未发现可确认的撤离倒计时"), false, "automatic local replay scan started without another tap");
             report("Verified importing a local video automatically starts the extraction frame scan");
             verifyStereoAt("00:00.00");

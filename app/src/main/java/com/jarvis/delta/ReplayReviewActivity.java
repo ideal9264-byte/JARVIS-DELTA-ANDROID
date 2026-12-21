@@ -199,18 +199,28 @@ public final class ReplayReviewActivity extends Activity {
         if (cueTask != null) cueTask.cancel(true);
         cueTask = null;
     }
+    // For long clips, inspect their last 15 seconds first, then the first 15.
+    // Keep contiguous one-second samples for the two-reading confirmation.
+    public static int replayCueSampleAt(int duration, int index) {
+        if (index < 0 || index >= CUE_WINDOW_MS / CUE_STEP_MS || duration < 2 * CUE_STEP_MS) return -1;
+        int offset = index * CUE_STEP_MS;
+        if (duration <= CUE_WINDOW_MS) return offset < duration ? offset : -1;
+        int half = CUE_WINDOW_MS / 2;
+        return offset < half ? duration - half + offset : offset - half;
+    }
+
     private void startCueScan() {
         if (!foreground || !ready || clip == null || cueTask != null || cueFinished) return;
-        final int end = Math.min(video.getDuration(), CUE_WINDOW_MS);
-        if (end < 2 * CUE_STEP_MS) return;
+        final int duration = video.getDuration();
+        if (replayCueSampleAt(duration, 0) < 0) return;
         final Uri source = clip;
         final int request = ++cueTicket;
         cueStatus.setVisibility(android.view.View.VISIBLE);
-        cueStatus.setText("正在本机检查录屏开头的撤离提示…");
+        cueStatus.setText("正在本机抽查录屏的撤离提示…");
         cueTask = cueWorker.submit(() -> {
             String label;
             int foundAt = -1;
-            int frames = 0, lastReadAt = 0;
+            int frames = 0;
             final long until = android.os.SystemClock.elapsedRealtime() + 45_000;
             android.media.MediaMetadataRetriever media = new android.media.MediaMetadataRetriever();
             try (com.google.mlkit.vision.text.TextRecognizer recognizer =
@@ -218,8 +228,13 @@ public final class ReplayReviewActivity extends Activity {
                         new com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions.Builder().build())) {
                 media.setDataSource(getApplicationContext(), source);
                 ExtractionCueTracker tracker = new ExtractionCueTracker();
-                for (int at = 0; at < end && android.os.SystemClock.elapsedRealtime() < until; at += CUE_STEP_MS) {
+                for (int index = 0; android.os.SystemClock.elapsedRealtime() < until; index++) {
                     if (Thread.currentThread().isInterrupted()) return;
+                    int at = replayCueSampleAt(duration, index);
+                    if (at < 0) break;
+                    if (duration > CUE_WINDOW_MS && index == CUE_WINDOW_MS / (2 * CUE_STEP_MS)) {
+                        tracker = new ExtractionCueTracker(); // Never confirm across disjoint time ranges.
+                    }
                     android.graphics.Bitmap frame = android.os.Build.VERSION.SDK_INT >= 27
                             ? media.getScaledFrameAtTime(at * 1000L,
                                 android.media.MediaMetadataRetriever.OPTION_CLOSEST, 960, 540)
@@ -233,7 +248,6 @@ public final class ReplayReviewActivity extends Activity {
                         frame.recycle();
                         reading = extractionSeconds(ocr.getText());
                         frames++;
-                        lastReadAt = at;
                     }
                     if (tracker.observe("local-replay", reading >= 0, reading, at) >= 0) {
                         foundAt = at;
@@ -242,7 +256,7 @@ public final class ReplayReviewActivity extends Activity {
                 }
                 if (foundAt >= 0) label = "检测到撤离倒计时 · " + clock(foundAt) + " · 点此复核";
                 else if (frames < 2) label = "未能读取足够画面，未判断撤离倒计时。";
-                else label = "已检查开头至 " + clock(lastReadAt) + "，未发现可确认的撤离倒计时。";
+                else label = "已抽查 " + frames + " 帧，未发现可确认的撤离倒计时；不代表整段没有。";
             } catch (InterruptedException cancelled) {
                 Thread.currentThread().interrupt();
                 return;
