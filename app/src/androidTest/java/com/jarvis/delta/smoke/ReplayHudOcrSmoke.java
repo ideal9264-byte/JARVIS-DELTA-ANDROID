@@ -64,7 +64,25 @@ final class ReplayHudOcrSmoke {
             canvas.drawText(title, 480, 94, paint);
             paint.setTextSize(28);
             canvas.drawText(timer, displaced ? 600 : 480, 126, paint);
-            return ReplayReviewActivity.recognizeReplayHud(ocr, frame, 20);
+            int result = ReplayReviewActivity.recognizeReplayHud(ocr, frame, 20);
+            if (result < 0 && title.equals("即将撤离") && !displaced) {
+                Bitmap sheet = Bitmap.createBitmap(960, 845, Bitmap.Config.ARGB_8888);
+                try {
+                    Canvas views = new Canvas(sheet);
+                    views.drawColor(Color.BLACK);
+                    Paint smooth = new Paint(Paint.FILTER_BITMAP_FLAG);
+                    views.drawBitmap(frame, 0, 0, smooth);
+                    views.drawBitmap(frame, new android.graphics.Rect(288, 43, 672, 178),
+                            new android.graphics.Rect(0, 560, 960, 845), smooth);
+                    com.google.mlkit.vision.text.Text read = Tasks.await(
+                            ocr.process(InputImage.fromBitmap(sheet, 0)), 20, TimeUnit.SECONDS);
+                    for (com.google.mlkit.vision.text.Text.TextBlock block : read.getTextBlocks())
+                        for (com.google.mlkit.vision.text.Text.Line line : block.getLines())
+                            System.out.println("QA synthetic banner OCR: " + line.getText()
+                                    + " " + line.getBoundingBox());
+                } finally { sheet.recycle(); }
+            }
+            return result;
         } finally { frame.recycle(); }
     }
 
