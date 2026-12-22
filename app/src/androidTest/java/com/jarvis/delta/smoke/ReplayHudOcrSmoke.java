@@ -26,11 +26,12 @@ final class ReplayHudOcrSmoke {
         try (TextRecognizer ocr = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
             int bannerFirst = readBanner(ocr, "即将撤离", "00:05", false);
             int bannerSecond = readBanner(ocr, "即将撤离", "00:04", false);
-            if (bannerFirst != 5 || bannerSecond != 4
-                    || readBanner(ocr, "即将撤离", "00:05", true) != -1
-                    || readBanner(ocr, "对局时间", "00:05", false) != -1)
-                throw new AssertionError("Stacked-banner recognition or negative gate failed: "
-                        + bannerFirst + ", " + bannerSecond);
+            int offCenter = readBanner(ocr, "即将撤离", "00:05", true);
+            int ordinaryBanner = readBanner(ocr, "对局时间", "00:05", false);
+            if (bannerFirst != 5 || bannerSecond != 4 || offCenter != -1 || ordinaryBanner != -1)
+                throw new AssertionError("Stacked-banner recognition or negative gate failed: first="
+                        + bannerFirst + ", second=" + bannerSecond + ", offCenter=" + offCenter
+                        + ", ordinary=" + ordinaryBanner);
             ExtractionCueTracker bannerTracker = new ExtractionCueTracker();
             if (bannerTracker.observe("stacked", true, bannerFirst, 1000) != -1
                     || bannerTracker.observe("stacked", true, bannerSecond, 2000) != 6000)

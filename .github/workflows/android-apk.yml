@@ -43,7 +43,9 @@ jobs:
         if: github.ref == 'refs/heads/feature/android-replay-handoff'
         run: bash ci/prepare-mandarin-qa.sh
       - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: gradle --no-daemon --console=plain --stacktrace :app:assembleDebug
+      - name: Build Android test APK
+        run: gradle --no-daemon --console=plain --stacktrace :app:assembleDebugAndroidTest
       - name: Verify APK installation and open local replay on Android 15
         if: github.ref == 'refs/heads/feature/android-replay-handoff'
         timeout-minutes: 15
