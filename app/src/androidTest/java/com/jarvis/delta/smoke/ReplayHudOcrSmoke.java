@@ -23,6 +23,7 @@ final class ReplayHudOcrSmoke {
             || ReplayReviewActivity.extractionSeconds("撤离倒计时 ００：３５") != 35) {
             throw new AssertionError("Local OCR parser accepted an ambiguous reading or rejected a full-width clock");
         }
+        checkObservedAlias();
         try (TextRecognizer ocr = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
             StringBuilder diagnostics = new StringBuilder();
             int bannerFirst = readBanner(ocr, "即将撤离", "00:05", false, diagnostics);
@@ -50,6 +51,17 @@ final class ReplayHudOcrSmoke {
                     || tracked.poll(6000) != 30)
                 throw new AssertionError("Recognized cue did not trigger a correctly timed alert");
         }
+    }
+
+    private static void checkObservedAlias() {
+        com.jarvis.delta.ReplayHudBanner.Line title = new com.jarvis.delta.ReplayHudBanner.Line("即将撒离", 378, 630, 582, 674);
+        com.jarvis.delta.ReplayHudBanner.Line clock = new com.jarvis.delta.ReplayHudBanner.Line("00:05", 397, 693, 567, 735);
+        com.jarvis.delta.ReplayHudBanner.Line displaced = new com.jarvis.delta.ReplayHudBanner.Line("00:05", 697, 693, 867, 735);
+        com.jarvis.delta.ReplayHudBanner.Line otherTypo = new com.jarvis.delta.ReplayHudBanner.Line("即将橄离", 378, 630, 582, 674);
+        if (com.jarvis.delta.ReplayHudBanner.seconds(java.util.Arrays.asList(title, clock), 960) != 5
+                || com.jarvis.delta.ReplayHudBanner.seconds(java.util.Arrays.asList(title, displaced), 960) != -1
+                || com.jarvis.delta.ReplayHudBanner.seconds(java.util.Arrays.asList(otherTypo, clock), 960) != -1)
+            throw new AssertionError("Observed OCR alias must retain exact geometry and reject other aliases");
     }
 
     private static int readBanner(TextRecognizer ocr, String title, String timer,

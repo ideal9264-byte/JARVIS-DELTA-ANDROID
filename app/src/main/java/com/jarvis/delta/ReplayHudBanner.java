@@ -29,8 +29,10 @@ public final class ReplayHudBanner {
 
     public static int seconds(List<Line> lines, int imageWidth) {
         int found = -1;
+        // One observed ML Kit substitution in the enlarged center crop only.
+        // Geometric association and exact clock requirements still apply.
         for (Line title : lines) {
-            if (!"即将撤离".equals(title.text) || title.height() <= 0 || title.width() <= 0
+            if (!("即将撤离".equals(title.text) || "即将撒离".equals(title.text)) || title.height() <= 0 || title.width() <= 0
                     || Math.abs(title.center() - imageWidth / 2f) > imageWidth * .16f) continue;
             for (Line timer : lines) {
                 Matcher m = CLOCK.matcher(timer.text);
