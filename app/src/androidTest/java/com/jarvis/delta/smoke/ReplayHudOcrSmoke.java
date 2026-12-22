@@ -24,14 +24,15 @@ final class ReplayHudOcrSmoke {
             throw new AssertionError("Local OCR parser accepted an ambiguous reading or rejected a full-width clock");
         }
         try (TextRecognizer ocr = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
-            int bannerFirst = readBanner(ocr, "即将撤离", "00:05", false);
-            int bannerSecond = readBanner(ocr, "即将撤离", "00:04", false);
-            int offCenter = readBanner(ocr, "即将撤离", "00:05", true);
-            int ordinaryBanner = readBanner(ocr, "对局时间", "00:05", false);
+            StringBuilder diagnostics = new StringBuilder();
+            int bannerFirst = readBanner(ocr, "即将撤离", "00:05", false, diagnostics);
+            int bannerSecond = readBanner(ocr, "即将撤离", "00:04", false, diagnostics);
+            int offCenter = readBanner(ocr, "即将撤离", "00:05", true, diagnostics);
+            int ordinaryBanner = readBanner(ocr, "对局时间", "00:05", false, diagnostics);
             if (bannerFirst != 5 || bannerSecond != 4 || offCenter != -1 || ordinaryBanner != -1)
                 throw new AssertionError("Stacked-banner recognition or negative gate failed: first="
                         + bannerFirst + ", second=" + bannerSecond + ", offCenter=" + offCenter
-                        + ", ordinary=" + ordinaryBanner);
+                        + ", ordinary=" + ordinaryBanner + "\nQA synthetic banner OCR: " + diagnostics);
             ExtractionCueTracker bannerTracker = new ExtractionCueTracker();
             if (bannerTracker.observe("stacked", true, bannerFirst, 1000) != -1
                     || bannerTracker.observe("stacked", true, bannerSecond, 2000) != 6000)
@@ -52,7 +53,7 @@ final class ReplayHudOcrSmoke {
     }
 
     private static int readBanner(TextRecognizer ocr, String title, String timer,
-            boolean displaced) throws Exception {
+            boolean displaced, StringBuilder diagnostics) throws Exception {
         Bitmap frame = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888);
         try {
             frame.eraseColor(0xff152820);
@@ -66,7 +67,7 @@ final class ReplayHudOcrSmoke {
             paint.setTextSize(28);
             canvas.drawText(timer, displaced ? 600 : 480, 126, paint);
             int result = ReplayReviewActivity.recognizeReplayHud(ocr, frame, 20);
-            if (result < 0 && title.equals("即将撤离") && !displaced) {
+            {
                 Bitmap sheet = Bitmap.createBitmap(960, 845, Bitmap.Config.ARGB_8888);
                 try {
                     Canvas views = new Canvas(sheet);
@@ -77,10 +78,14 @@ final class ReplayHudOcrSmoke {
                             new android.graphics.Rect(0, 560, 960, 845), smooth);
                     com.google.mlkit.vision.text.Text read = Tasks.await(
                             ocr.process(InputImage.fromBitmap(sheet, 0)), 20, TimeUnit.SECONDS);
+                    diagnostics.append("\ncase ").append(title).append(" ").append(timer)
+                            .append(" displaced=").append(displaced).append(" blocks=")
+                            .append(read.getTextBlocks().size()).append(" fullText=[")
+                            .append(read.getText().replace("\n", "|")).append("]");
                     for (com.google.mlkit.vision.text.Text.TextBlock block : read.getTextBlocks())
                         for (com.google.mlkit.vision.text.Text.Line line : block.getLines())
-                            System.out.println("QA synthetic banner OCR: " + line.getText()
-                                    + " " + line.getBoundingBox());
+                            diagnostics.append("\n  [").append(line.getText()).append("] ")
+                                    .append(line.getBoundingBox());
                 } finally { sheet.recycle(); }
             }
             return result;
