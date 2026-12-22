@@ -241,12 +241,8 @@ public final class ReplayReviewActivity extends Activity {
                             : media.getFrameAtTime(at * 1000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST);
                     int reading = -1;
                     if (frame != null) {
-                        // Do not recycle while ML Kit may still own the frame after a timeout.
-                        com.google.mlkit.vision.text.Text ocr = com.google.android.gms.tasks.Tasks.await(
-                                recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(frame, 0)),
-                                8, java.util.concurrent.TimeUnit.SECONDS);
-                        frame.recycle();
-                        reading = extractionSeconds(ocr.getText());
+                        try { reading = recognizeReplayHud(recognizer, frame, 8); }
+                        finally { frame.recycle(); }
                         frames++;
                     }
                     if (tracker.observe("local-replay", reading >= 0, reading, at) >= 0) {
@@ -277,6 +273,53 @@ public final class ReplayReviewActivity extends Activity {
                 });
             });
         });
+    }
+
+    // One OCR submission per frame: preserve a whole-frame pass and append an enlarged
+    // top-centre crop. Only the crop may use the stacked game-banner grammar.
+    public static int recognizeReplayHud(com.google.mlkit.vision.text.TextRecognizer recognizer,
+            android.graphics.Bitmap frame, int timeoutSeconds) throws Exception {
+        final int width = 960;
+        final int fullHeight = Math.max(1, Math.min(720,
+                Math.round(width * frame.getHeight() / (float) frame.getWidth())));
+        final int insetAt = fullHeight + 20;
+        final int insetHeight = 285;
+        android.graphics.Bitmap sheet = android.graphics.Bitmap.createBitmap(
+                width, insetAt + insetHeight, android.graphics.Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas canvas = new android.graphics.Canvas(sheet);
+        canvas.drawColor(android.graphics.Color.BLACK);
+        android.graphics.Paint smooth = new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(frame, null, new android.graphics.Rect(0, 0, width, fullHeight), smooth);
+        final int w = frame.getWidth(), h = frame.getHeight();
+        if (w >= 10 && h >= 10) {
+            canvas.drawBitmap(frame, new android.graphics.Rect(
+                    (int) (.30f*w), (int) (.08f*h), (int) (.70f*w), (int) (.33f*h)),
+                    new android.graphics.Rect(0, insetAt, width, insetAt + insetHeight), smooth);
+        }
+        com.google.android.gms.tasks.Task<com.google.mlkit.vision.text.Text> work =
+                recognizer.process(com.google.mlkit.vision.common.InputImage.fromBitmap(sheet, 0));
+        try {
+            com.google.mlkit.vision.text.Text recognized = com.google.android.gms.tasks.Tasks.await(
+                    work, timeoutSeconds, java.util.concurrent.TimeUnit.SECONDS);
+            StringBuilder full = new StringBuilder();
+            java.util.List<ReplayHudBanner.Line> banner = new java.util.ArrayList<>();
+            for (com.google.mlkit.vision.text.Text.TextBlock block : recognized.getTextBlocks()) {
+                for (com.google.mlkit.vision.text.Text.Line line : block.getLines()) {
+                    android.graphics.Rect bounds = line.getBoundingBox();
+                    if (bounds == null) continue;
+                    if (bounds.bottom <= fullHeight) full.append(line.getText()).append('\n');
+                    else if (bounds.top >= insetAt) banner.add(new ReplayHudBanner.Line(
+                            line.getText(), bounds.left, bounds.top, bounds.right, bounds.bottom));
+                }
+            }
+            int inline = extractionSeconds(full.toString());
+            int stacked = ReplayHudBanner.seconds(banner, width);
+            if (inline >= 0 && stacked >= 0 && inline != stacked) return -1;
+            return inline >= 0 ? inline : stacked;
+        } finally {
+            if (work.isComplete()) sheet.recycle();
+            else work.addOnCompleteListener(done -> sheet.recycle());
+        }
     }
 
     // Require the explicit label and adjacent clock on the same OCR line. A naked match

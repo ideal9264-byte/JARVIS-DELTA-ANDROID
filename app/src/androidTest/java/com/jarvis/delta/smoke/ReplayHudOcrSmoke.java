@@ -24,6 +24,18 @@ final class ReplayHudOcrSmoke {
             throw new AssertionError("Local OCR parser accepted an ambiguous reading or rejected a full-width clock");
         }
         try (TextRecognizer ocr = TextRecognition.getClient(new ChineseTextRecognizerOptions.Builder().build())) {
+            int bannerFirst = readBanner(ocr, "即将撤离", "00:05", false);
+            int bannerSecond = readBanner(ocr, "即将撤离", "00:04", false);
+            if (bannerFirst != 5 || bannerSecond != 4
+                    || readBanner(ocr, "即将撤离", "00:05", true) != -1
+                    || readBanner(ocr, "对局时间", "00:05", false) != -1)
+                throw new AssertionError("Stacked-banner recognition or negative gate failed: "
+                        + bannerFirst + ", " + bannerSecond);
+            ExtractionCueTracker bannerTracker = new ExtractionCueTracker();
+            if (bannerTracker.observe("stacked", true, bannerFirst, 1000) != -1
+                    || bannerTracker.observe("stacked", true, bannerSecond, 2000) != 6000)
+                throw new AssertionError("Stacked banner failed two-frame confirmation");
+            System.out.println("Verified stacked extraction banner; rejects off-center and ordinary timer");
             ExtractionCueTracker tracked = new ExtractionCueTracker();
             int ordinary = read(ocr, "对局剩余时间", "00:35");
             if (ordinary >= 0) throw new AssertionError("Match timer mistaken for extraction");
@@ -36,6 +48,24 @@ final class ReplayHudOcrSmoke {
                     || tracked.poll(6000) != 30)
                 throw new AssertionError("Recognized cue did not trigger a correctly timed alert");
         }
+    }
+
+    private static int readBanner(TextRecognizer ocr, String title, String timer,
+            boolean displaced) throws Exception {
+        Bitmap frame = Bitmap.createBitmap(960, 540, Bitmap.Config.ARGB_8888);
+        try {
+            frame.eraseColor(0xff152820);
+            Canvas canvas = new Canvas(frame);
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+            paint.setColor(0xff40ef89);
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(21);
+            canvas.drawText(title, 480, 94, paint);
+            paint.setTextSize(28);
+            canvas.drawText(timer, displaced ? 600 : 480, 126, paint);
+            return ReplayReviewActivity.recognizeReplayHud(ocr, frame, 20);
+        } finally { frame.recycle(); }
     }
 
     private static int read(TextRecognizer ocr, String title, String timer) throws Exception {
